@@ -44,7 +44,7 @@ cd wayFinder
 2. Pak zip-filen ud.
 3. Dobbeltklik på `start-simulator.bat`.
 
-Mappen indeholder `bike_sim.exe`, `SDL2.dll`, `tiles`, `data/aarhus.gpx`, `data/roads.txt` og `data/aarhus.vmap`. Et vindue på 240×320 åbner uden at afspille turen. Tryk på `Demo: Aarhus-tur` for at starte, genstarte eller stoppe Aarhus-ruten med de falske sensorer. Samme zip ligger som artifact `wayfinder-simulator-windows` på pull requests, indtil den faste release findes på `main`.
+Mappen indeholder `bike_sim.exe`, `SDL2.dll`, `tiles`, `data/aarhus.gpx`, `data/roads.txt` og `data/aarhus.vmap`. Hvis `bike_sim.exe` stadig har brug for den, ligger `libwinpthread-1.dll` ved siden af. `start-simulator.bat` åbner vinduet på 240×320 og afspiller Aarhus-ruten. Knappen `Demo: Aarhus-tur` kan stoppe eller genstarte turen. Samme zip ligger som artifact `wayfinder-simulator-windows` på pull requests, indtil den faste release findes på `main`.
 
 ### WSL
 

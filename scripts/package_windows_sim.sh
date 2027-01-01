@@ -31,9 +31,19 @@ cp "$SDL_DLL" "$OUT/SDL2.dll"
 
 echo "Runtime DLLs required by bike_sim.exe:"
 objdump -p "$OUT/bike_sim.exe" | awk '/DLL Name:/ { print $3 }'
-if objdump -p "$OUT/bike_sim.exe" | grep -Eiq 'libgcc_s|libstdc\+\+|libwinpthread'; then
+if objdump -p "$OUT/bike_sim.exe" | grep -Eiq 'libgcc_s|libstdc\+\+'; then
   echo "bike_sim.exe still depends on a MinGW runtime DLL" >&2
   exit 1
+fi
+# Prefer a static winpthread link. If the exe still imports the DLL, ship it beside SDL2.dll.
+if objdump -p "$OUT/bike_sim.exe" | grep -Eiq 'libwinpthread'; then
+  PTHREAD_DLL="$(dirname "$(command -v gcc)")/libwinpthread-1.dll"
+  if [ ! -f "$PTHREAD_DLL" ]; then
+    PTHREAD_DLL="/mingw64/bin/libwinpthread-1.dll"
+  fi
+  test -f "$PTHREAD_DLL"
+  cp "$PTHREAD_DLL" "$OUT/libwinpthread-1.dll"
+  echo "Bundled libwinpthread-1.dll"
 fi
 
 # Smoke-test the packaged layout without a desktop window.
@@ -45,7 +55,12 @@ test -f "$OUT/bike_sim.exe"
 test -f "$OUT/SDL2.dll"
 test -f "$OUT/start-simulator.bat"
 test -f "$OUT/data/aarhus.gpx"
+test -f "$OUT/data/aarhus.vmap"
+test -f "$OUT/data/roads.txt"
 test -d "$OUT/tiles"
+if objdump -p "$OUT/bike_sim.exe" | grep -Eiq 'libwinpthread'; then
+  test -f "$OUT/libwinpthread-1.dll"
+fi
 
 rm -f "$ROOT/dist/wayfinder-simulator-windows.zip"
 (

@@ -100,8 +100,11 @@ if(WIN32)
     target_link_libraries(bike_sim PRIVATE ws2_32)
 endif()
 if(MINGW)
-    # Keep the Windows drop free of libgcc, libstdc++ and winpthread DLLs.
-    target_link_options(bike_sim PRIVATE -static-libgcc -static-libstdc++ -Wl,-Bstatic -lwinpthread -Wl,-Bdynamic)
+    # Keep the Windows drop free of libgcc and libstdc++ DLLs.
+    target_link_options(bike_sim PRIVATE -static-libgcc -static-libstdc++)
+    # MinGW's compiler driver appends -lwinpthread after the other libraries.
+    # Link the static archive last so that later reference does not import the DLL.
+    target_link_libraries(bike_sim PRIVATE -Wl,-Bstatic -lwinpthread -Wl,-Bdynamic)
 endif()
 target_compile_definitions(bike_sim PRIVATE LV_CONF_INCLUDE_SIMPLE BIKE_SIM_DEMO=1)
 target_include_directories(lvgl PUBLIC ${CMAKE_CURRENT_SOURCE_DIR}/sim)
