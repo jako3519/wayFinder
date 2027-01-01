@@ -13,3 +13,6 @@ void bike_sim_request_quit(void);
 void bike_sim_seek_seconds(double seconds);
 bool bike_sim_demo_playing(void);
 void bike_sim_demo_toggle(bike_app_t *app);
+bool bike_sim_cpu_save(void);
+bool bike_sim_wifi_off(void);
+uint16_t bike_sim_gps_interval_ms(void);

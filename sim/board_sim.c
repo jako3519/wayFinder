@@ -8,6 +8,7 @@
 
 #define SDL_MAIN_HANDLED
 #include <SDL.h>
+#include <stdint.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -166,12 +167,35 @@ bool bike_board_gps_poll(bike_gps_fix_t *fix)
 
 float bike_board_battery_percent(void)
 {
-    return 82.0f;
+    const char *pct = getenv("BIKE_BATTERY_PCT");
+    if (pct != NULL && pct[0] != '\0') {
+        float v = (float)atof(pct);
+        if (v < 0.0f) {
+            v = 0.0f;
+        }
+        if (v > 100.0f) {
+            v = 100.0f;
+        }
+        return v;
+    }
+    return 100.0f;
 }
 
 bool bike_board_battery_charging(void)
 {
     return false;
+}
+
+int bike_board_battery_mv(void)
+{
+    float pct = bike_board_battery_percent();
+    return (int)(3300.0f + pct * 9.0f + 0.5f);
+}
+
+bool bike_board_battery_module_attached(void)
+{
+    const char *mod = getenv("BIKE_BATTERY_MODULE");
+    return mod != NULL && mod[0] == '1';
 }
 
 bool bike_board_button_prev(void)
@@ -340,9 +364,47 @@ void bike_board_set_backlight(uint8_t percent)
     (void)percent;
 }
 
+static bool g_cpu_save;
+static bool g_gps_save;
+static uint16_t g_gps_interval_ms = 200;
+static bool g_wifi_off;
+
+void bike_board_set_cpu_save(bool enable)
+{
+    g_cpu_save = enable;
+}
+
+void bike_board_set_gps_save(bool enable, uint16_t interval_ms)
+{
+    g_gps_save = enable;
+    g_gps_interval_ms = interval_ms;
+}
+
+void bike_board_set_wifi_policy(bool wifi_off, bool syncing)
+{
+    g_wifi_off = wifi_off;
+    (void)syncing;
+}
+
 void bike_board_set_power_save(bool enable)
 {
     g_power_save = enable;
+    bike_board_set_cpu_save(enable);
+}
+
+bool bike_sim_cpu_save(void)
+{
+    return g_cpu_save;
+}
+
+bool bike_sim_wifi_off(void)
+{
+    return g_wifi_off;
+}
+
+uint16_t bike_sim_gps_interval_ms(void)
+{
+    return g_gps_save ? g_gps_interval_ms : 200;
 }
 
 bool bike_board_power_save(void)

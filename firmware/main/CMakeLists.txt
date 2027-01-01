@@ -20,6 +20,7 @@ idf_component_register(
         "${APP_DIR}/bike_core/src/bike_power.c"
         "${APP_DIR}/bike_core/src/bike_record.c"
         "${APP_DIR}/bike_core/src/bike_fields.c"
+        "${APP_DIR}/bike_core/src/power_model.c"
         "${APP_DIR}/bike_core/src/bike_app.c"
         "${APP_DIR}/bike_ui/src/bike_ui.c"
         "${APP_DIR}/bike_ui/src/bike_map.c"

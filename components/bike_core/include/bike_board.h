@@ -21,6 +21,9 @@ void bike_board_delay_ms(uint32_t ms);
 bool bike_board_gps_poll(bike_gps_fix_t *fix);
 float bike_board_battery_percent(void);
 bool bike_board_battery_charging(void);
+/* Pack voltage in millivolts from the ADC when the board can read it. 0 if unavailable. */
+int bike_board_battery_mv(void);
+bool bike_board_battery_module_attached(void);
 
 bool bike_board_button_prev(void);
 bool bike_board_button_next(void);
@@ -52,6 +55,9 @@ void bike_board_set_backlight(uint8_t percent);
 /* Sparetilstand: 80 MHz, GPS power-save, longer BLE intervals, Wi-Fi off. */
 void bike_board_set_power_save(bool enable);
 bool bike_board_power_save(void);
+void bike_board_set_cpu_save(bool enable);
+void bike_board_set_gps_save(bool enable, uint16_t interval_ms);
+void bike_board_set_wifi_policy(bool wifi_off, bool syncing);
 void bike_board_sensors_poll(bike_sensor_sample_t *out);
 void bike_board_sensors_scan(bool start);
 

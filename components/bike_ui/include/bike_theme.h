@@ -38,22 +38,22 @@
 #define BIKE_HEX_REC 0xF02D58
 #define BIKE_HEX_SINGLE 0xFF4DA6
 
-#define BIKE_HEX_SAVE_BG 0x000000
-#define BIKE_HEX_SAVE_MAP 0x080808
-#define BIKE_HEX_SAVE_CARD 0x0D0D0D
-#define BIKE_HEX_SAVE_BORDER 0x242424
-#define BIKE_HEX_SAVE_FG 0xBDBDBD
-#define BIKE_HEX_SAVE_MUTED 0x888888
-#define BIKE_HEX_SAVE_UNIT 0x777777
-#define BIKE_HEX_SAVE_ROUTE 0xB85D8C
-#define BIKE_HEX_SAVE_STATUS 0x929292
+#define BIKE_HEX_SAVE_BG 0x0C1016
+#define BIKE_HEX_SAVE_MAP 0x161C26
+#define BIKE_HEX_SAVE_CARD 0x151B24
+#define BIKE_HEX_SAVE_BORDER 0x2A3340
+#define BIKE_HEX_SAVE_FG 0xF4F6F8
+#define BIKE_HEX_SAVE_MUTED 0xB7C0CC
+#define BIKE_HEX_SAVE_UNIT 0xA8B2C0
+#define BIKE_HEX_SAVE_ROUTE 0xFF2D95
+#define BIKE_HEX_SAVE_STATUS 0xC5CEDA
 
 #define COL_BG lv_color_hex(bike_theme_saving() ? BIKE_HEX_SAVE_BG : BIKE_HEX_BG)
 #define COL_CARD lv_color_hex(bike_theme_saving() ? BIKE_HEX_SAVE_CARD : BIKE_HEX_CARD)
 #define COL_FG lv_color_hex(bike_theme_saving() ? BIKE_HEX_SAVE_FG : BIKE_HEX_FG)
 #define COL_MUTED lv_color_hex(bike_theme_saving() ? BIKE_HEX_SAVE_MUTED : BIKE_HEX_MUTED)
-#define COL_HR lv_color_hex(bike_theme_saving() ? BIKE_HEX_SAVE_FG : BIKE_HEX_HR)
-#define COL_OK lv_color_hex(bike_theme_saving() ? 0x888888 : BIKE_HEX_OK)
+#define COL_HR lv_color_hex(BIKE_HEX_HR)
+#define COL_OK lv_color_hex(bike_theme_saving() ? 0x3CB87A : BIKE_HEX_OK)
 #define COL_ACCENT lv_color_hex(BIKE_HEX_ACCENT)
 #define COL_REC lv_color_hex(BIKE_HEX_REC)
 

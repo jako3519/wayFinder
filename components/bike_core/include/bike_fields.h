@@ -11,7 +11,7 @@ extern "C" {
 typedef struct bike_app bike_app_t;
 
 #define BIKE_FIELD_SLOTS 6
-#define BIKE_UI_CONFIG_BYTES 16
+#define BIKE_UI_CONFIG_BYTES 32
 
 typedef enum {
     BIKE_FIELD_SPEED = 0,
@@ -40,6 +40,17 @@ typedef struct {
     uint8_t spare;
     uint8_t spare_auto_off;
     uint8_t road_names; /* 0 Alle, 1 Få, 2 Ingen */
+    uint8_t power_preset; /* 0 Normal, 1 Spar, 2 Lang tur, 3 Brugerdefineret */
+    uint8_t backlight_pct; /* 30, 45, 60, 100 */
+    uint8_t auto_dim;
+    uint8_t auto_dim_s;
+    uint8_t static_map;
+    uint8_t static_heading_deg; /* 30, 60, 90 */
+    uint8_t no_anim;
+    uint8_t low_cpu;
+    uint8_t gps_save;
+    uint8_t fields_1hz;
+    uint8_t wifi_off;
 } bike_ui_config_t;
 
 #define BIKE_ROAD_NAMES_ALL 0

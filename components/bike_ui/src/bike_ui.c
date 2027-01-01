@@ -7,6 +7,7 @@
 #include "bike_map.h"
 #include "bike_roads.h"
 #include "bike_theme.h"
+#include "power_model.h"
 
 #include "lvgl.h"
 
@@ -25,6 +26,28 @@ static lv_obj_t *scr_menu;
 static lv_obj_t *scr_picker;
 static lv_obj_t *scr_sens;
 static lv_obj_t *scr_spec;
+static lv_obj_t *scr_power;
+static lv_obj_t *scr_adv;
+static lv_obj_t *power_list;
+static lv_obj_t *power_pct;
+static lv_obj_t *power_remain;
+static lv_obj_t *power_cap;
+static lv_obj_t *power_bar[5];
+static lv_obj_t *power_legend;
+static lv_obj_t *power_preset_btn[3];
+static lv_obj_t *power_preset_hrs[3];
+static lv_obj_t *power_custom_lbl;
+static lv_obj_t *adv_remain;
+static lv_obj_t *power_rows[BIKE_PWR_FEAT_COUNT];
+static lv_obj_t *power_vals[BIKE_PWR_FEAT_COUNT];
+static lv_obj_t *power_save[BIKE_PWR_FEAT_COUNT];
+static lv_obj_t *batt_prompt;
+static lv_obj_t *dim_veil;
+static bool power_open;
+static bool adv_open;
+static bool batt_prompt_done;
+static bool force_batt_prompt;
+static uint8_t seen_rec_state;
 static lv_obj_t *status;
 static lv_obj_t *gps_icon;
 static void *gps_icon_buf;
@@ -77,8 +100,8 @@ static lv_obj_t *tur_scrim;
 static lv_obj_t *tur_sheet;
 static lv_obj_t *lbl_tur_time;
 static lv_obj_t *tur_rec_dot;
-static lv_obj_t *menu_rows[8];
-static lv_obj_t *menu_vals[8];
+static lv_obj_t *menu_rows[9];
+static lv_obj_t *menu_vals[9];
 static lv_obj_t *spare_switch;
 static lv_obj_t *spare_knob;
 static lv_obj_t *picker_rows[BIKE_FIELD_COUNT];
@@ -89,6 +112,7 @@ static lv_obj_t *lbl_sens_hr;
 static lv_obj_t *lbl_sens_cad;
 static lv_obj_t *lbl_sens_pwr;
 static void *spec_leaf_buf;
+static lv_obj_t *spec_batt;
 static lv_obj_t *menu_leaf;
 static void *menu_leaf_buf;
 #ifdef BIKE_SIM_DEMO
@@ -461,6 +485,8 @@ static bool data_turn_popup(bike_app_t *app)
 static void layout_ride(void);
 static void apply_theme(void);
 static void load_screen_now(lv_obj_t *scr);
+static void set_text_if_changed(lv_obj_t *label, const char *text);
+static void refresh_power(void);
 
 static void close_overlays(void)
 {
@@ -469,6 +495,8 @@ static void close_overlays(void)
     picker_open = false;
     sens_open = false;
     spec_open = false;
+    power_open = false;
+    adv_open = false;
     if (tur_scrim) {
         lv_obj_add_flag(tur_scrim, LV_OBJ_FLAG_HIDDEN);
     }
@@ -597,7 +625,7 @@ static void on_press(lv_event_t *e)
             bike_ui_set_ride_menu(false);
             return;
         }
-        if (menu_open || picker_open || sens_open || spec_open || tur_open) {
+        if (menu_open || picker_open || sens_open || spec_open || power_open || adv_open || tur_open) {
             return;
         }
         if (abs(dx) < 12 && abs(dy) < 12 && bike_layout_shows_map(g_app->ui.layout) && p.y > 24 && p.y < map_h) {
@@ -631,8 +659,16 @@ static void btn_menu_cb(lv_event_t *e)
 static void btn_back_cb(lv_event_t *e)
 {
     (void)e;
-    if (picker_open || sens_open || spec_open) {
-        picker_open = sens_open = spec_open = false;
+    if (adv_open) {
+        adv_open = false;
+        power_open = true;
+        load_screen_now(scr_power);
+        lv_obj_move_foreground(status);
+        refresh_power();
+        return;
+    }
+    if (picker_open || sens_open || spec_open || power_open) {
+        picker_open = sens_open = spec_open = power_open = false;
         open_menu();
         return;
     }
@@ -734,23 +770,34 @@ static void menu_row_cb(lv_event_t *e)
         /* Routes stay on the ride map; the loaded GPX is already drawn. */
         show_ride();
     } else if (row == 5) {
-        if (g_app->power.backlight >= 100) {
-            g_app->power.backlight = 40;
+        if (g_app->ui.backlight_pct >= 100) {
+            g_app->ui.backlight_pct = 60;
+        } else if (g_app->ui.backlight_pct >= 60) {
+            g_app->ui.backlight_pct = 45;
+        } else if (g_app->ui.backlight_pct >= 45) {
+            g_app->ui.backlight_pct = 30;
         } else {
-            g_app->power.backlight = (uint8_t)(g_app->power.backlight + 20);
+            g_app->ui.backlight_pct = 100;
         }
+        bike_power_mark_custom(&g_app->ui);
+        persist_ui();
         open_menu();
     } else if (row == 6) {
-        g_app->ui.spare = g_app->ui.spare ? 0 : 1;
+        bike_power_apply_preset(&g_app->ui, g_app->ui.power_preset == BIKE_POWER_SPARE ? BIKE_POWER_NORMAL : BIKE_POWER_SPARE);
         persist_ui();
         apply_theme();
         open_menu();
     } else if (row == 7) {
         g_app->ui.road_names = (uint8_t)((g_app->ui.road_names + 1) % 3);
+        bike_power_mark_custom(&g_app->ui);
         persist_ui();
         bike_map_invalidate();
         last_map_zoom = -1;
         open_menu();
+    } else if (row == 8) {
+        power_open = true;
+        load_screen_now(scr_power);
+        lv_obj_move_foreground(status);
     }
 }
 
@@ -963,8 +1010,8 @@ static void layout_ride(void)
             lv_obj_clear_flag(dots[i], LV_OBJ_FLAG_HIDDEN);
             bool on = k_cycle[i] == layout;
             lv_obj_set_size(dots[i], on ? 14 : 5, 5);
-            lv_obj_set_style_bg_color(dots[i], lv_color_hex(on ? (bike_theme_saving() ? 0x999999 : 0xFFFFFF)
-                                                               : (bike_theme_saving() ? 0x303030 : 0x3A4456)),
+            lv_obj_set_style_bg_color(dots[i], lv_color_hex(on ? (bike_theme_saving() ? BIKE_HEX_SAVE_FG : 0xFFFFFF)
+                                                               : (bike_theme_saving() ? BIKE_HEX_SAVE_BORDER : 0x3A4456)),
                                       0);
         } else {
             lv_obj_add_flag(dots[i], LV_OBJ_FLAG_HIDDEN);
@@ -981,8 +1028,8 @@ static void layout_ride(void)
         lv_obj_set_size(nav_banner, 108, 30);
         lv_obj_set_pos(nav_banner, 8, 26);
         lv_obj_set_style_radius(nav_banner, 14, 0);
-        lv_obj_set_style_bg_color(nav_banner, lv_color_hex(bike_theme_saving() ? 0x1A1A1A : 0x0C111B), 0);
-        lv_obj_set_style_bg_grad_color(nav_banner, lv_color_hex(bike_theme_saving() ? 0x1A1A1A : 0x0C111B), 0);
+        lv_obj_set_style_bg_color(nav_banner, lv_color_hex(bike_theme_saving() ? BIKE_HEX_SAVE_CARD : 0x0C111B), 0);
+        lv_obj_set_style_bg_grad_color(nav_banner, lv_color_hex(bike_theme_saving() ? BIKE_HEX_SAVE_CARD : 0x0C111B), 0);
         lv_obj_set_style_bg_opa(nav_banner, LV_OPA_90, 0);
         lv_obj_set_style_border_color(nav_banner, lv_color_hex(0xFFFFFF), 0);
         lv_obj_set_style_border_opa(nav_banner, LV_OPA_20, 0);
@@ -1007,23 +1054,29 @@ static void layout_ride(void)
 
 static void apply_theme(void)
 {
-    bool save = g_app && g_app->ui.spare;
+    bool save = g_app && bike_power_muted_theme(&g_app->ui);
     bike_theme_set_saving(save);
     shown_spare = save;
     style_screen(scr_ride);
     style_screen(scr_menu);
     style_screen(scr_picker);
     style_screen(scr_sens);
+    if (scr_power) {
+        style_screen(scr_power);
+    }
+    if (scr_adv) {
+        style_screen(scr_adv);
+    }
     if (save) {
         lv_obj_add_flag(gps_icon, LV_OBJ_FLAG_HIDDEN);
         lv_obj_clear_flag(eco_icon, LV_OBJ_FLAG_HIDDEN);
         lv_obj_set_pos(batt_body, 9, 6);
         lv_obj_set_pos(batt_nub, 28, 9);
         lv_obj_set_pos(eco_icon, 34, 5);
-        lv_obj_set_style_text_color(lbl_clock, lv_color_hex(0xB4B4B4), 0);
-        lv_obj_set_style_bg_color(batt_fill, lv_color_hex(0x888888), 0);
-        lv_obj_set_style_border_color(batt_body, lv_color_hex(0x929292), 0);
-        lv_obj_set_style_bg_color(batt_nub, lv_color_hex(0x929292), 0);
+        lv_obj_set_style_text_color(lbl_clock, lv_color_hex(BIKE_HEX_SAVE_FG), 0);
+        lv_obj_set_style_bg_color(batt_fill, lv_color_hex(0x3CB87A), 0);
+        lv_obj_set_style_border_color(batt_body, lv_color_hex(BIKE_HEX_SAVE_STATUS), 0);
+        lv_obj_set_style_bg_color(batt_nub, lv_color_hex(BIKE_HEX_SAVE_STATUS), 0);
     } else {
         lv_obj_clear_flag(gps_icon, LV_OBJ_FLAG_HIDDEN);
         lv_obj_add_flag(eco_icon, LV_OBJ_FLAG_HIDDEN);
@@ -1038,12 +1091,15 @@ static void apply_theme(void)
         lv_obj_align(spare_knob, save ? LV_ALIGN_RIGHT_MID : LV_ALIGN_LEFT_MID, save ? -2 : 2, 0);
         lv_obj_set_style_bg_color(spare_switch, lv_color_hex(save ? 0x3D6DE8 : 0x303A4C), 0);
     }
-    if (save) {
+    if (g_app && g_app->ui.no_anim) {
         lv_anim_delete_all();
         lv_obj_set_style_anim_duration(scr_ride, 0, 0);
         lv_obj_set_style_anim_duration(scr_menu, 0, 0);
         lv_obj_set_style_anim_duration(scr_picker, 0, 0);
         lv_obj_set_style_anim_duration(scr_sens, 0, 0);
+        if (scr_power) {
+            lv_obj_set_style_anim_duration(scr_power, 0, 0);
+        }
         if (popup) {
             lv_obj_set_style_anim_duration(popup, 0, 0);
         }
@@ -1096,7 +1152,7 @@ static void build_status(void)
 
     eco_icon = make_icon_canvas(status, &eco_icon_buf, 12, 12);
     lv_obj_set_pos(eco_icon, 34, 5);
-    draw_leaf_icon(eco_icon, 12, lv_color_hex(0xB4B4B4));
+    draw_leaf_icon(eco_icon, 12, lv_color_hex(0x3CB87A));
     lv_obj_add_flag(eco_icon, LV_OBJ_FLAG_HIDDEN);
 
     lbl_clock = make_label(status, BIKE_FONT_CLOCK, lv_color_hex(BIKE_HEX_CLOCK));
@@ -1477,6 +1533,455 @@ static lv_obj_t *make_row(lv_obj_t *parent, int y, const char *title, lv_event_c
     return row;
 }
 
+static const char *power_feat_name(int feat)
+{
+    static const char *names[] = {"Skærmlysstyrke", "Auto-dæmp skærm", "Statisk kort", "Ingen animationer",
+                                  "Lav processorhastighed", "GPS strømspare", "Kun ændrede felter", "Wi-Fi fra",
+                                  "Vejnavne"};
+    return names[feat];
+}
+
+static void power_feat_value(int feat, char *buf, size_t n)
+{
+    const bike_ui_config_t *ui = &g_app->ui;
+    switch (feat) {
+    case BIKE_PWR_FEAT_BACKLIGHT:
+        snprintf(buf, n, "%u%%", ui->backlight_pct);
+        break;
+    case BIKE_PWR_FEAT_AUTODIM:
+        snprintf(buf, n, ui->auto_dim ? "Til" : "Fra");
+        break;
+    case BIKE_PWR_FEAT_STATIC:
+        if (ui->static_map) {
+            snprintf(buf, n, "%u gr", ui->static_heading_deg);
+        } else {
+            snprintf(buf, n, "Fra");
+        }
+        break;
+    case BIKE_PWR_FEAT_ROADS:
+        snprintf(buf, n, ui->road_names == BIKE_ROAD_NAMES_ALL ? "Alle"
+                                   : ui->road_names == BIKE_ROAD_NAMES_NONE ? "Ingen" : "Få");
+        break;
+    default: {
+        uint8_t on = 0;
+        if (feat == BIKE_PWR_FEAT_ANIM) {
+            on = ui->no_anim;
+        } else if (feat == BIKE_PWR_FEAT_CPU) {
+            on = ui->low_cpu;
+        } else if (feat == BIKE_PWR_FEAT_GPS) {
+            on = ui->gps_save;
+        } else if (feat == BIKE_PWR_FEAT_FIELDS) {
+            on = ui->fields_1hz;
+        } else if (feat == BIKE_PWR_FEAT_WIFI) {
+            on = ui->wifi_off;
+        }
+        snprintf(buf, n, on ? "Til" : "Fra");
+        break;
+    }
+    }
+}
+
+static void power_commit(void)
+{
+    bike_power_mark_custom(&g_app->ui);
+    persist_ui();
+    apply_theme();
+    bike_map_invalidate();
+    last_map_zoom = -1;
+}
+
+static void power_preset_cb(lv_event_t *e)
+{
+    int preset = (int)(intptr_t)lv_event_get_user_data(e);
+    if (g_app == NULL || preset > BIKE_POWER_LONG) {
+        return;
+    }
+    bike_power_apply_preset(&g_app->ui, (uint8_t)preset);
+    persist_ui();
+    apply_theme();
+    bike_map_invalidate();
+    last_map_zoom = -1;
+}
+
+static void power_row_cb(lv_event_t *e)
+{
+    int feat = (int)(intptr_t)lv_event_get_user_data(e);
+    if (g_app == NULL) {
+        return;
+    }
+    bike_ui_config_t *ui = &g_app->ui;
+    if (feat == BIKE_PWR_FEAT_BACKLIGHT) {
+        if (ui->backlight_pct >= 100) {
+            ui->backlight_pct = 60;
+        } else if (ui->backlight_pct >= 60) {
+            ui->backlight_pct = 45;
+        } else if (ui->backlight_pct >= 45) {
+            ui->backlight_pct = 30;
+        } else {
+            ui->backlight_pct = 100;
+        }
+    } else if (feat == BIKE_PWR_FEAT_AUTODIM) {
+        ui->auto_dim = ui->auto_dim ? 0 : 1;
+    } else if (feat == BIKE_PWR_FEAT_STATIC) {
+        if (!ui->static_map) {
+            ui->static_map = 1;
+            ui->static_heading_deg = 30;
+        } else if (ui->static_heading_deg == 30) {
+            ui->static_heading_deg = 60;
+        } else if (ui->static_heading_deg == 60) {
+            ui->static_heading_deg = 90;
+        } else {
+            ui->static_map = 0;
+            ui->static_heading_deg = 30;
+        }
+    } else if (feat == BIKE_PWR_FEAT_ANIM) {
+        ui->no_anim = ui->no_anim ? 0 : 1;
+    } else if (feat == BIKE_PWR_FEAT_CPU) {
+        ui->low_cpu = ui->low_cpu ? 0 : 1;
+    } else if (feat == BIKE_PWR_FEAT_GPS) {
+        ui->gps_save = ui->gps_save ? 0 : 1;
+    } else if (feat == BIKE_PWR_FEAT_FIELDS) {
+        ui->fields_1hz = ui->fields_1hz ? 0 : 1;
+    } else if (feat == BIKE_PWR_FEAT_WIFI) {
+        ui->wifi_off = ui->wifi_off ? 0 : 1;
+    } else if (feat == BIKE_PWR_FEAT_ROADS) {
+        ui->road_names = (uint8_t)((ui->road_names + 1) % 3);
+    }
+    power_commit();
+}
+
+static void refresh_power(void)
+{
+    if ((!power_open && !adv_open) || g_app == NULL || scr_power == NULL) {
+        return;
+    }
+    bike_power_estimate_t est;
+    bike_power_estimate_t internal;
+    bool module = bike_board_battery_module_attached();
+    bike_power_estimate(&g_app->ui, g_app->battery_pct, module, false, &est);
+    bike_power_estimate(&g_app->ui, g_app->battery_pct, false, false, &internal);
+    char buf[72];
+    snprintf(buf, sizeof(buf), "%d%%", (int)(g_app->battery_pct + 0.5f));
+    set_text_if_changed(power_pct, buf);
+    {
+        char hours[24];
+        bike_power_format_hours(internal.remain_min, hours, sizeof(hours));
+        if (module) {
+            char mod[24];
+            bike_power_format_hours(est.remain_min, mod, sizeof(mod));
+            snprintf(buf, sizeof(buf), "%s / %s modul", hours, mod);
+        } else {
+            snprintf(buf, sizeof(buf), "%s tilbage", hours);
+        }
+        set_text_if_changed(power_remain, buf);
+    }
+    if (adv_remain) {
+        bike_power_format_remain(est.remain_min, buf, sizeof(buf));
+        set_text_if_changed(adv_remain, buf);
+    }
+    if (module) {
+        snprintf(buf, sizeof(buf), "ca. 4500 mAh med modul");
+    } else {
+        int mv = bike_board_battery_mv();
+        if (mv > 0) {
+            snprintf(buf, sizeof(buf), "ca. 1500 mAh, %d.%02d V", mv / 1000, (mv % 1000) / 10);
+        } else {
+            snprintf(buf, sizeof(buf), "ca. 1500 mAh");
+        }
+    }
+    set_text_if_changed(power_cap, buf);
+
+    float parts[5] = {est.screen_ma, est.cpu_ma, est.gps_ma, est.ble_ma, est.wifi_ma};
+    uint32_t colors[5] = {0xF0C14A, 0x4C7DFF, 0x34D27B, 0xC084FC, 0xFF4D5E};
+    int x = 0;
+    float total = est.total_ma > 1.0f ? est.total_ma : 1.0f;
+    for (int i = 0; i < 5; i++) {
+        int w = (int)(parts[i] / total * 216.0f + 0.5f);
+        if (i == 4) {
+            w = 216 - x;
+        }
+        if (w < 0) {
+            w = 0;
+        }
+        lv_obj_set_pos(power_bar[i], x, 0);
+        lv_obj_set_width(power_bar[i], w > 0 ? w : 1);
+        lv_obj_set_style_bg_color(power_bar[i], lv_color_hex(colors[i]), 0);
+        if (w <= 0) {
+            lv_obj_add_flag(power_bar[i], LV_OBJ_FLAG_HIDDEN);
+        } else {
+            lv_obj_clear_flag(power_bar[i], LV_OBJ_FLAG_HIDDEN);
+        }
+        x += w;
+    }
+    snprintf(buf, sizeof(buf), "Skærm %.0f  CPU %.0f  GPS %.0f  BLE %.0f  Wi-Fi %.0f mA", est.screen_ma, est.cpu_ma,
+             est.gps_ma, est.ble_ma, est.wifi_ma);
+    set_text_if_changed(power_legend, buf);
+
+    uint8_t preset = bike_power_detect_preset(&g_app->ui);
+    for (int i = 0; i < 3; i++) {
+        bool on = preset == (uint8_t)i;
+        lv_obj_set_style_bg_color(power_preset_btn[i], lv_color_hex(on ? 0x1B2540 : BIKE_HEX_CARD), 0);
+        lv_obj_set_style_border_color(power_preset_btn[i], lv_color_hex(on ? 0x4C7DFF : BIKE_HEX_BORDER), 0);
+        if (power_preset_hrs[i]) {
+            bike_ui_config_t choice = g_app->ui;
+            bike_power_estimate_t one;
+            bike_power_apply_preset(&choice, (uint8_t)i);
+            bike_power_estimate(&choice, g_app->battery_pct, module, false, &one);
+            bike_power_format_hours(one.remain_min, buf, sizeof(buf));
+            set_text_if_changed(power_preset_hrs[i], buf);
+        }
+    }
+    if (power_custom_lbl) {
+        if (preset == BIKE_POWER_CUSTOM) {
+            lv_obj_clear_flag(power_custom_lbl, LV_OBJ_FLAG_HIDDEN);
+        } else {
+            lv_obj_add_flag(power_custom_lbl, LV_OBJ_FLAG_HIDDEN);
+        }
+    }
+    if (!adv_open) {
+        return;
+    }
+    for (int i = 0; i < BIKE_PWR_FEAT_COUNT; i++) {
+        power_feat_value(i, buf, sizeof(buf));
+        set_text_if_changed(power_vals[i], buf);
+        float save_ma = bike_power_feature_save_ma(&g_app->ui, i);
+        int save_min = bike_power_feature_save_min(&g_app->ui, g_app->battery_pct, module, i);
+        if (save_ma > -0.4f && save_ma < 0.4f) {
+            save_ma = bike_power_feature_offer_ma(&g_app->ui, i);
+            save_min = bike_power_feature_offer_min(&g_app->ui, g_app->battery_pct, module, i);
+        }
+        if (save_ma > 0.4f) {
+            if (save_min >= 60) {
+                snprintf(buf, sizeof(buf), "-%.0f mA  +%d t", save_ma, (save_min + 30) / 60);
+            } else if (save_min > 0) {
+                snprintf(buf, sizeof(buf), "-%.0f mA  +%d min", save_ma, save_min);
+            } else {
+                snprintf(buf, sizeof(buf), "-%.0f mA", save_ma);
+            }
+        } else if (save_ma < -0.4f) {
+            snprintf(buf, sizeof(buf), "+%.0f mA", -save_ma);
+        } else {
+            snprintf(buf, sizeof(buf), "0 mA");
+        }
+        set_text_if_changed(power_save[i], buf);
+    }
+}
+
+static void open_avanceret(lv_event_t *e)
+{
+    (void)e;
+    power_open = false;
+    adv_open = true;
+    load_screen_now(scr_adv);
+    lv_obj_move_foreground(status);
+    refresh_power();
+}
+
+static void build_power(void)
+{
+    scr_power = lv_obj_create(NULL);
+    style_screen(scr_power);
+    lv_obj_t *back = make_label(scr_power, &font_ui_17, COL_FG);
+    lv_label_set_text(back, "<");
+    lv_obj_set_pos(back, 10, 26);
+    lv_obj_add_flag(back, LV_OBJ_FLAG_CLICKABLE);
+    lv_obj_add_event_cb(back, btn_back_cb, LV_EVENT_CLICKED, NULL);
+    lv_obj_t *title = make_label(scr_power, &font_ui_17, COL_FG);
+    lv_label_set_text(title, "Strøm");
+    lv_obj_set_pos(title, 28, 26);
+    power_custom_lbl = make_label(scr_power, &font_ui_9, lv_color_hex(0xF0C14A));
+    lv_label_set_text(power_custom_lbl, "Brugerdefineret");
+    lv_obj_align(power_custom_lbl, LV_ALIGN_TOP_RIGHT, -8, 30);
+    lv_obj_add_flag(power_custom_lbl, LV_OBJ_FLAG_HIDDEN);
+
+    lv_obj_t *card = lv_obj_create(scr_power);
+    lv_obj_set_size(card, 224, 44);
+    lv_obj_set_pos(card, 8, 48);
+    style_card(card, 12);
+    power_pct = make_label(card, &font_ui_17, COL_FG);
+    lv_label_set_text(power_pct, "100%");
+    lv_obj_set_pos(power_pct, 10, 2);
+    power_remain = make_label(card, &font_ui_11, COL_FG);
+    lv_label_set_text(power_remain, "ca. 10 t tilbage");
+    lv_obj_set_pos(power_remain, 62, 6);
+    lv_obj_set_width(power_remain, 154);
+    lv_label_set_long_mode(power_remain, LV_LABEL_LONG_CLIP);
+    power_cap = make_label(card, &font_ui_9, COL_MUTED);
+    lv_label_set_text(power_cap, "ca. 1500 mAh");
+    lv_obj_set_pos(power_cap, 10, 26);
+
+    lv_obj_t *bar = lv_obj_create(scr_power);
+    lv_obj_set_size(bar, 216, 8);
+    lv_obj_set_pos(bar, 12, 98);
+    lv_obj_set_style_bg_opa(bar, LV_OPA_TRANSP, 0);
+    lv_obj_set_style_border_width(bar, 0, 0);
+    lv_obj_set_style_pad_all(bar, 0, 0);
+    lv_obj_set_style_radius(bar, 4, 0);
+    lv_obj_clear_flag(bar, LV_OBJ_FLAG_SCROLLABLE);
+    for (int i = 0; i < 5; i++) {
+        power_bar[i] = lv_obj_create(bar);
+        lv_obj_set_size(power_bar[i], 20, 8);
+        lv_obj_set_style_radius(power_bar[i], 2, 0);
+        lv_obj_set_style_border_width(power_bar[i], 0, 0);
+        lv_obj_set_style_pad_all(power_bar[i], 0, 0);
+        lv_obj_clear_flag(power_bar[i], LV_OBJ_FLAG_SCROLLABLE);
+    }
+    power_legend = make_label(scr_power, &font_ui_9, COL_MUTED);
+    lv_label_set_text(power_legend, "Skærm  CPU  GPS  BLE  Wi-Fi");
+    lv_obj_set_pos(power_legend, 10, 108);
+    lv_obj_set_width(power_legend, 220);
+    lv_label_set_long_mode(power_legend, LV_LABEL_LONG_CLIP);
+
+    const char *presets[] = {"Normal", "Spar", "Lang tur"};
+    for (int i = 0; i < 3; i++) {
+        power_preset_btn[i] = lv_obj_create(scr_power);
+        lv_obj_set_size(power_preset_btn[i], 224, 46);
+        lv_obj_set_pos(power_preset_btn[i], 8, 126 + i * 52);
+        style_card(power_preset_btn[i], 12);
+        lv_obj_add_flag(power_preset_btn[i], LV_OBJ_FLAG_CLICKABLE);
+        lv_obj_add_event_cb(power_preset_btn[i], power_preset_cb, LV_EVENT_CLICKED, (void *)(intptr_t)i);
+        lv_obj_t *lab = make_label(power_preset_btn[i], &font_ui_16, COL_FG);
+        lv_label_set_text(lab, presets[i]);
+        lv_obj_align(lab, LV_ALIGN_LEFT_MID, 12, 0);
+        power_preset_hrs[i] = make_label(power_preset_btn[i], &font_ui_13, COL_MUTED);
+        lv_label_set_text(power_preset_hrs[i], "ca. 0 t");
+        lv_obj_align(power_preset_hrs[i], LV_ALIGN_RIGHT_MID, -12, 0);
+    }
+
+    lv_obj_t *adv = lv_obj_create(scr_power);
+    lv_obj_set_size(adv, 224, 32);
+    lv_obj_set_pos(adv, 8, 284);
+    style_card(adv, 10);
+    lv_obj_add_flag(adv, LV_OBJ_FLAG_CLICKABLE);
+    lv_obj_add_event_cb(adv, open_avanceret, LV_EVENT_CLICKED, NULL);
+    lv_obj_t *adv_lab = make_label(adv, &font_ui_13, COL_FG);
+    lv_label_set_text(adv_lab, "Avanceret");
+    lv_obj_align(adv_lab, LV_ALIGN_LEFT_MID, 12, 0);
+    lv_obj_t *chev = make_label(adv, &font_ui_12, lv_color_hex(0x8490A3));
+    lv_label_set_text(chev, ">");
+    lv_obj_align(chev, LV_ALIGN_RIGHT_MID, -10, 0);
+}
+
+static void build_avanceret(void)
+{
+    scr_adv = lv_obj_create(NULL);
+    style_screen(scr_adv);
+    lv_obj_t *back = make_label(scr_adv, &font_ui_17, COL_FG);
+    lv_label_set_text(back, "<");
+    lv_obj_set_pos(back, 10, 26);
+    lv_obj_add_flag(back, LV_OBJ_FLAG_CLICKABLE);
+    lv_obj_add_event_cb(back, btn_back_cb, LV_EVENT_CLICKED, NULL);
+    lv_obj_t *title = make_label(scr_adv, &font_ui_17, COL_FG);
+    lv_label_set_text(title, "Avanceret");
+    lv_obj_set_pos(title, 28, 26);
+    adv_remain = make_label(scr_adv, &font_ui_11, COL_MUTED);
+    lv_label_set_text(adv_remain, "ca. 0 min tilbage");
+    lv_obj_set_pos(adv_remain, 10, 50);
+    lv_obj_set_width(adv_remain, 220);
+    lv_label_set_long_mode(adv_remain, LV_LABEL_LONG_CLIP);
+
+    power_list = lv_obj_create(scr_adv);
+    lv_obj_set_size(power_list, 240, 248);
+    lv_obj_set_pos(power_list, 0, 70);
+    lv_obj_set_style_bg_opa(power_list, LV_OPA_TRANSP, 0);
+    lv_obj_set_style_border_width(power_list, 0, 0);
+    lv_obj_set_style_pad_all(power_list, 0, 0);
+    lv_obj_set_scroll_dir(power_list, LV_DIR_VER);
+    lv_obj_add_flag(power_list, LV_OBJ_FLAG_SCROLLABLE);
+
+    for (int i = 0; i < BIKE_PWR_FEAT_COUNT; i++) {
+        power_rows[i] = lv_obj_create(power_list);
+        lv_obj_set_size(power_rows[i], 224, 36);
+        lv_obj_set_pos(power_rows[i], 8, i * 40);
+        style_card(power_rows[i], 10);
+        lv_obj_add_flag(power_rows[i], LV_OBJ_FLAG_CLICKABLE);
+        lv_obj_add_event_cb(power_rows[i], power_row_cb, LV_EVENT_CLICKED, (void *)(intptr_t)i);
+        lv_obj_t *name = make_label(power_rows[i], &font_ui_12, COL_FG);
+        lv_label_set_text(name, power_feat_name(i));
+        lv_obj_set_pos(name, 8, 3);
+        lv_obj_set_width(name, 140);
+        lv_label_set_long_mode(name, LV_LABEL_LONG_CLIP);
+        power_save[i] = make_label(power_rows[i], &font_ui_9, COL_MUTED);
+        lv_label_set_text(power_save[i], "0 mA");
+        lv_obj_set_pos(power_save[i], 8, 19);
+        power_vals[i] = make_label(power_rows[i], &font_ui_12, COL_MUTED);
+        lv_label_set_text(power_vals[i], "Fra");
+        lv_obj_align(power_vals[i], LV_ALIGN_RIGHT_MID, -8, 0);
+    }
+}
+
+static void batt_prompt_cb(lv_event_t *e)
+{
+    int yes = (int)(intptr_t)lv_event_get_user_data(e);
+    batt_prompt_done = true;
+    force_batt_prompt = false;
+    if (batt_prompt) {
+        lv_obj_add_flag(batt_prompt, LV_OBJ_FLAG_HIDDEN);
+    }
+    if (yes && g_app) {
+        bike_power_apply_preset(&g_app->ui, BIKE_POWER_SPARE);
+        persist_ui();
+        apply_theme();
+        bike_map_invalidate();
+        last_map_zoom = -1;
+    }
+}
+
+static void build_batt_prompt(void)
+{
+    batt_prompt = lv_obj_create(lv_layer_top());
+    lv_obj_set_size(batt_prompt, 224, 62);
+    lv_obj_set_pos(batt_prompt, 8, 196);
+    style_card(batt_prompt, 12);
+    lv_obj_set_style_bg_color(batt_prompt, lv_color_hex(0x1B2433), 0);
+    lv_obj_clear_flag(batt_prompt, LV_OBJ_FLAG_SCROLLABLE);
+    lv_obj_t *msg = make_label(batt_prompt, &font_ui_11, COL_FG);
+    lv_label_set_text(msg, "Batteri 30 % - skift til Spar?");
+    lv_obj_set_pos(msg, 8, 6);
+    lv_obj_set_width(msg, 208);
+    lv_label_set_long_mode(msg, LV_LABEL_LONG_CLIP);
+    lv_obj_t *yes = lv_obj_create(batt_prompt);
+    lv_obj_set_size(yes, 96, 26);
+    lv_obj_set_pos(yes, 10, 30);
+    style_card(yes, 8);
+    lv_obj_set_style_bg_color(yes, lv_color_hex(0x1B2540), 0);
+    lv_obj_add_flag(yes, LV_OBJ_FLAG_CLICKABLE);
+    lv_obj_add_event_cb(yes, batt_prompt_cb, LV_EVENT_CLICKED, (void *)(intptr_t)1);
+    lv_obj_t *yes_l = make_label(yes, &font_ui_12, COL_FG);
+    lv_label_set_text(yes_l, "Ja");
+    lv_obj_center(yes_l);
+    lv_obj_t *no = lv_obj_create(batt_prompt);
+    lv_obj_set_size(no, 96, 26);
+    lv_obj_set_pos(no, 116, 30);
+    style_card(no, 8);
+    lv_obj_add_flag(no, LV_OBJ_FLAG_CLICKABLE);
+    lv_obj_add_event_cb(no, batt_prompt_cb, LV_EVENT_CLICKED, (void *)(intptr_t)0);
+    lv_obj_t *no_l = make_label(no, &font_ui_12, COL_FG);
+    lv_label_set_text(no_l, "Nej");
+    lv_obj_center(no_l);
+    lv_obj_add_flag(batt_prompt, LV_OBJ_FLAG_HIDDEN);
+}
+
+static void refresh_batt_prompt(bike_app_t *app)
+{
+    if (batt_prompt == NULL || app == NULL) {
+        return;
+    }
+    if (app->rec.state == BIKE_REC_RECORDING && seen_rec_state != BIKE_REC_RECORDING) {
+        batt_prompt_done = false;
+    }
+    seen_rec_state = app->rec.state;
+    bool ride = lv_screen_active() == scr_ride && !menu_open && !power_open && !adv_open;
+    bool normal = bike_power_detect_preset(&app->ui) == BIKE_POWER_NORMAL;
+    bool low = app->battery_pct <= 30.5f;
+    if (ride && normal && (force_batt_prompt || (low && !batt_prompt_done))) {
+        lv_obj_clear_flag(batt_prompt, LV_OBJ_FLAG_HIDDEN);
+        lv_obj_move_foreground(batt_prompt);
+    } else {
+        lv_obj_add_flag(batt_prompt, LV_OBJ_FLAG_HIDDEN);
+    }
+}
+
 static void build_menu(void)
 {
     scr_menu = lv_obj_create(NULL);
@@ -1491,10 +1996,10 @@ static void build_menu(void)
     lv_obj_set_pos(title, 28, 26);
 
     const char *names[] = {"Tur", "Datafelter", "Kortretning", "Sensorer", "Ruter", "Lysstyrke", "Sparetilstand",
-                           "Vejnavne"};
-    for (int i = 0; i < 8; i++) {
-        menu_rows[i] = make_row(scr_menu, 50 + i * 30, names[i], menu_row_cb, i);
-        lv_obj_set_height(menu_rows[i], 28);
+                           "Vejnavne", "Strøm"};
+    for (int i = 0; i < 9; i++) {
+        menu_rows[i] = make_row(scr_menu, 46 + i * 27, names[i], menu_row_cb, i);
+        lv_obj_set_height(menu_rows[i], 25);
         menu_vals[i] = make_label(menu_rows[i], &font_ui_11, COL_MUTED);
         lv_obj_align(menu_vals[i], LV_ALIGN_RIGHT_MID, i == 6 ? -40 : -18, 0);
         if (i == 0) {
@@ -1669,8 +2174,8 @@ static void build_spec(void)
     lv_label_set_long_mode(sub, LV_LABEL_LONG_CLIP);
     const char *left[] = {"Udseende", "Baggrundslys", "Skærmopdatering", "Kortopdatering", "CPU",
                           "GPS", "BLE-sensorer", "Effekter", "Wi-Fi"};
-    const char *right[] = {"Gråtonet UI", "Dæmpet, 30%", "1 Hz, kun ændrede felter", "Stillbillede, 10 s", "240-80 MHz",
-                           "1 Hz, strømspare", "Længere intervaller", "Ingen animation", "Fra"};
+    const char *right[] = {"Blød palet", "60%", "1 Hz, kun ændrede felter", "Still, over 30 gr", "80 MHz + dvale",
+                           "Adaptiv", "Længere intervaller", "Rene skift", "Fra"};
     for (int i = 0; i < 9; i++) {
         lv_obj_t *a = make_label(scr_spec, &font_ui_9, lv_color_hex(0x9C9CA0));
         lv_label_set_text(a, left[i]);
@@ -1683,15 +2188,16 @@ static void build_spec(void)
         lv_obj_align(b, LV_ALIGN_TOP_RIGHT, -12, 58 + i * 19);
     }
     lv_obj_t *auto_t = make_label(scr_spec, &font_ui_9, lv_color_hex(0xE0E0E0));
-    lv_label_set_text(auto_t, "Valgfri auto-slukning");
+    lv_label_set_text(auto_t, "Auto-dæmp er fra");
     lv_obj_set_pos(auto_t, 12, 236);
-    lv_obj_add_flag(auto_t, LV_OBJ_FLAG_CLICKABLE);
-    lv_obj_add_event_cb(auto_t, spare_long_cb, LV_EVENT_CLICKED, NULL);
     lv_obj_t *auto_s = make_label(scr_spec, &font_ui_9, lv_color_hex(0xA5A5A8));
-    lv_label_set_text(auto_s, "Skærmen vækkes af sving-popup eller tryk");
+    lv_label_set_text(auto_s, "30%, auto-dæmp og 90 gr vælges under Strøm");
     lv_obj_set_pos(auto_s, 12, 250);
-    lv_obj_t *batt = make_label(scr_spec, &font_ui_11, lv_color_hex(0xFFFFFF));
-    lv_label_set_text(batt, "ca. 2x længere batteritid (estimat)");
+    lv_obj_set_width(auto_s, 216);
+    lv_label_set_long_mode(auto_s, LV_LABEL_LONG_CLIP);
+    spec_batt = make_label(scr_spec, &font_ui_11, lv_color_hex(0xFFFFFF));
+    lv_label_set_text(spec_batt, "ca. estimat under Strøm");
+    lv_obj_t *batt = spec_batt;
     lv_obj_align(batt, LV_ALIGN_BOTTOM_MID, 0, -18);
     lv_obj_add_flag(leaf, LV_OBJ_FLAG_CLICKABLE);
     lv_obj_add_event_cb(leaf, btn_back_cb, LV_EVENT_CLICKED, NULL);
@@ -1728,8 +2234,20 @@ void bike_ui_init(bike_app_t *app)
     build_picker();
     build_sens();
     build_spec();
+    build_power();
+    build_avanceret();
     build_status();
+    dim_veil = lv_obj_create(lv_layer_top());
+    lv_obj_set_size(dim_veil, 240, 320);
+    lv_obj_set_pos(dim_veil, 0, 0);
+    lv_obj_set_style_bg_color(dim_veil, lv_color_hex(0x000000), 0);
+    lv_obj_set_style_bg_opa(dim_veil, LV_OPA_TRANSP, 0);
+    lv_obj_set_style_border_width(dim_veil, 0, 0);
+    lv_obj_clear_flag(dim_veil, LV_OBJ_FLAG_CLICKABLE);
+    lv_obj_clear_flag(dim_veil, LV_OBJ_FLAG_SCROLLABLE);
+    lv_obj_add_flag(dim_veil, LV_OBJ_FLAG_HIDDEN);
     build_popup();
+    build_batt_prompt();
     apply_theme();
     load_screen_now(scr_ride);
     lv_obj_move_foreground(status);
@@ -1743,18 +2261,6 @@ static void format_turn_dist(bike_app_t *app, char *buf, size_t n)
     } else {
         snprintf(buf, n, "%.0f m", m);
     }
-}
-
-static float snap_course_45(float course)
-{
-    float snapped = floorf(course / 45.0f + 0.5f) * 45.0f;
-    if (snapped >= 360.0f) {
-        snapped -= 360.0f;
-    }
-    if (snapped < 0.0f) {
-        snapped += 360.0f;
-    }
-    return snapped;
 }
 
 static bool spare_map_urgent(bike_app_t *app)
@@ -1771,19 +2277,11 @@ static bool map_needs_redraw(bike_app_t *app)
     if (last_map_zoom < 0 || app->route.count != last_route_count || g_ride_zoom != last_map_zoom) {
         return true;
     }
-    if (app->ui.spare) {
-        /* Still snapshot: every 10 s, or once a second while a turn or off-route needs the map. */
-        uint32_t wait_ms = spare_map_urgent(app) ? 1000 : 10000;
-        if ((now - last_map_ms) < wait_ms) {
-            return false;
-        }
-        if (fabs(app->fix.lat_deg - last_map_lat) > 0.00001 || fabs(app->fix.lon_deg - last_map_lon) > 0.00001) {
+    if (app->ui.static_map) {
+        if (spare_map_urgent(app) && (now - last_map_ms) >= 1000) {
             return true;
         }
-        if (fabsf(snap_course_45(app->fix.course_deg) - snap_course_45(last_map_course)) > 1.0f) {
-            return true;
-        }
-        return spare_map_urgent(app);
+        return bike_map_static_needs_redraw(app, g_heading_up, app->ui.static_heading_deg);
     }
     if (fabs(app->fix.lat_deg - last_map_lat) > 0.00001 || fabs(app->fix.lon_deg - last_map_lon) > 0.00001) {
         return true;
@@ -1807,7 +2305,7 @@ static void set_text_if_changed(lv_obj_t *label, const char *text)
 
 static void load_screen_now(lv_obj_t *scr)
 {
-    if (g_app && g_app->ui.spare) {
+    if (g_app && g_app->ui.no_anim) {
         lv_anim_delete_all();
     }
     lv_screen_load(scr);
@@ -1848,13 +2346,27 @@ void bike_ui_refresh(bike_app_t *app)
     char buf[48];
     char unit[12];
     uint32_t now = bike_board_millis();
-    if (app->ui.spare && app->ui.spare == shown_spare && last_ui_ms != 0 && (now - last_ui_ms) < 1000 && !force_popup) {
+    if (app->ui.fields_1hz && last_ui_ms != 0 && (now - last_ui_ms) < 1000 && !force_popup &&
+        lv_screen_active() == scr_ride && !menu_open && !power_open && !adv_open) {
+        if (app->ui.static_map && bike_layout_shows_map(app->ui.layout) && lv_screen_active() == scr_ride &&
+            !map_needs_redraw(app)) {
+            bike_map_draw_rider(map_canvas, 240, map_h > 0 ? map_h : 250, app, g_heading_up);
+        } else if (app->ui.static_map && bike_layout_shows_map(app->ui.layout) && lv_screen_active() == scr_ride) {
+            lv_canvas_set_buffer(map_canvas, map_buf, 240, map_h > 0 ? map_h : 250, LV_COLOR_FORMAT_NATIVE);
+            bike_map_draw(map_canvas, 240, map_h > 0 ? map_h : 250, app, g_ride_zoom, g_heading_up);
+            last_map_lat = app->fix.lat_deg;
+            last_map_lon = app->fix.lon_deg;
+            last_map_course = app->fix.course_deg;
+            last_map_zoom = g_ride_zoom;
+            last_route_count = app->route.count;
+            last_map_ms = now;
+        }
         return;
     }
     last_ui_ms = now;
     pin_overlays();
 
-    if (app->ui.spare != shown_spare) {
+    if ((bike_power_muted_theme(&app->ui) ? 1 : 0) != (shown_spare ? 1 : 0)) {
         apply_theme();
     }
     if (app->ui.layout != shown_layout || memcmp(app->ui.slot, shown_slots, BIKE_FIELD_SLOTS) != 0) {
@@ -1889,7 +2401,7 @@ void bike_ui_refresh(bike_app_t *app)
         lv_obj_set_width(batt_fill, batt_w);
     }
 
-    bool overlay_blocked = menu_open || picker_open || sens_open || spec_open;
+    bool overlay_blocked = menu_open || picker_open || sens_open || spec_open || power_open || adv_open;
     bool popup_on = data_turn_popup(app) && !overlay_blocked;
     bool zoom = popup_on && zoom_active(app);
     bool pill_on = map_turn_pill(app) && !overlay_blocked && lv_screen_active() == scr_ride;
@@ -1939,7 +2451,7 @@ void bike_ui_refresh(bike_app_t *app)
             lv_obj_clear_flag(zoom_badge, LV_OBJ_FLAG_HIDDEN);
             lv_obj_clear_flag(zoom_scale, LV_OBJ_FLAG_HIDDEN);
             lv_obj_set_pos(pop_track, 9, 54);
-            if (!app->ui.spare || map_needs_redraw(app)) {
+            if (!app->ui.static_map || map_needs_redraw(app)) {
                 bike_map_draw_junction(zoom_map, 218, 150, app, g_heading_up);
                 last_map_lat = app->fix.lat_deg;
                 last_map_lon = app->fix.lon_deg;
@@ -2024,7 +2536,10 @@ void bike_ui_refresh(bike_app_t *app)
         }
     }
 
-    if (bike_layout_shows_map(app->ui.layout) && lv_screen_active() == scr_ride && map_needs_redraw(app)) {
+    if (bike_layout_shows_map(app->ui.layout) && lv_screen_active() == scr_ride && app->ui.static_map &&
+        !map_needs_redraw(app)) {
+        bike_map_draw_rider(map_canvas, 240, map_h > 0 ? map_h : 250, app, g_heading_up);
+    } else if (bike_layout_shows_map(app->ui.layout) && lv_screen_active() == scr_ride && map_needs_redraw(app)) {
         lv_canvas_set_buffer(map_canvas, map_buf, 240, map_h > 0 ? map_h : 250, LV_COLOR_FORMAT_NATIVE);
         bike_map_draw(map_canvas, 240, map_h > 0 ? map_h : 250, app, g_ride_zoom, g_heading_up);
         last_map_lat = app->fix.lat_deg;
@@ -2068,11 +2583,46 @@ void bike_ui_refresh(bike_app_t *app)
         lv_label_set_text(menu_vals[2], g_heading_up ? "Kurs op" : "Nord op");
         lv_label_set_text(menu_vals[3], "3 forbundet");
         lv_label_set_text(menu_vals[4], "");
-        lv_label_set_text(menu_vals[5], "Auto");
+        snprintf(buf, sizeof(buf), "%u%%", app->ui.backlight_pct);
+        lv_label_set_text(menu_vals[5], buf);
         lv_label_set_text(menu_vals[6], "");
         lv_label_set_text(menu_vals[7], app->ui.road_names == BIKE_ROAD_NAMES_ALL
                                             ? "Alle"
                                             : app->ui.road_names == BIKE_ROAD_NAMES_NONE ? "Ingen" : "Få");
+        lv_label_set_text(menu_vals[8], app->ui.power_preset == BIKE_POWER_SPARE
+                                            ? "Spar"
+                                            : app->ui.power_preset == BIKE_POWER_LONG
+                                                  ? "Lang tur"
+                                                  : app->ui.power_preset == BIKE_POWER_CUSTOM ? "Bruger" : "Normal");
+    }
+    refresh_power();
+    refresh_batt_prompt(app);
+    if (spec_open && spec_batt && g_app) {
+        bike_power_estimate_t est;
+        bike_ui_config_t spare;
+        char remain[48];
+        char line[72];
+        spare = g_app->ui;
+        bike_power_apply_preset(&spare, BIKE_POWER_SPARE);
+        bike_power_estimate(&spare, g_app->battery_pct, bike_board_battery_module_attached(), false, &est);
+        bike_power_format_remain(est.remain_min, remain, sizeof(remain));
+        snprintf(line, sizeof(line), "%s (estimat)", remain);
+        set_text_if_changed(spec_batt, line);
+    }
+    if (dim_veil) {
+        uint8_t bl = bike_power_backlight(&app->power);
+        bool ride = lv_screen_active() == scr_ride && !menu_open && !power_open && !adv_open;
+        if (ride && bl < 100) {
+            lv_opa_t opa = (lv_opa_t)((100 - bl) * 90 / 100);
+            lv_obj_set_style_bg_opa(dim_veil, opa, 0);
+            lv_obj_clear_flag(dim_veil, LV_OBJ_FLAG_HIDDEN);
+            lv_obj_move_foreground(dim_veil);
+            if (status) {
+                lv_obj_move_foreground(status);
+            }
+        } else {
+            lv_obj_add_flag(dim_veil, LV_OBJ_FLAG_HIDDEN);
+        }
     }
     if (picker_open && picker_slot >= 0) {
         for (int i = 0; i < BIKE_FIELD_COUNT; i++) {
@@ -2131,7 +2681,7 @@ void bike_ui_show_scene(const char *scene)
     force_popup = false;
     force_zoom = false;
     force_banner = false;
-    g_app->ui.spare = 0;
+    bike_power_apply_preset(&g_app->ui, BIKE_POWER_NORMAL);
     close_overlays();
     if (strcmp(scene, "kort") == 0 || strcmp(scene, "ride") == 0) {
         g_app->ui.layout = BIKE_LAYOUT_MAP;
@@ -2200,10 +2750,47 @@ void bike_ui_show_scene(const char *scene)
         g_app->ui.layout = BIKE_LAYOUT_MAP;
         g_app->ui.slot[0] = BIKE_FIELD_SPEED;
         g_app->ui.slot[1] = BIKE_FIELD_DISTANCE;
-        g_app->ui.spare = 1;
+        bike_power_apply_preset(&g_app->ui, BIKE_POWER_SPARE);
     } else if (strcmp(scene, "sparedata") == 0) {
         g_app->ui.layout = 6;
-        g_app->ui.spare = 1;
+        bike_power_apply_preset(&g_app->ui, BIKE_POWER_SPARE);
+    } else if (strcmp(scene, "strom") == 0 || strcmp(scene, "stromspare") == 0 || strcmp(scene, "stromspar") == 0 ||
+               strcmp(scene, "stromlang") == 0 || strcmp(scene, "stromcustom") == 0 || strcmp(scene, "avanceret") == 0) {
+        if (strcmp(scene, "stromspare") == 0 || strcmp(scene, "stromspar") == 0) {
+            bike_power_apply_preset(&g_app->ui, BIKE_POWER_SPARE);
+        } else if (strcmp(scene, "stromlang") == 0) {
+            bike_power_apply_preset(&g_app->ui, BIKE_POWER_LONG);
+        } else if (strcmp(scene, "stromcustom") == 0) {
+            bike_power_apply_preset(&g_app->ui, BIKE_POWER_NORMAL);
+            g_app->ui.backlight_pct = 30;
+            g_app->ui.auto_dim = 1;
+            g_app->ui.static_map = 1;
+            g_app->ui.static_heading_deg = 90;
+            g_app->ui.road_names = BIKE_ROAD_NAMES_NONE;
+            bike_power_mark_custom(&g_app->ui);
+        } else {
+            bike_power_apply_preset(&g_app->ui, BIKE_POWER_NORMAL);
+        }
+        apply_theme();
+        if (strcmp(scene, "avanceret") == 0) {
+            adv_open = true;
+            load_screen_now(scr_adv);
+        } else {
+            power_open = true;
+            load_screen_now(scr_power);
+        }
+        lv_obj_move_foreground(status);
+        refresh_power();
+        return;
+    } else if (strcmp(scene, "batt30") == 0) {
+        bike_power_apply_preset(&g_app->ui, BIKE_POWER_NORMAL);
+        g_app->ui.layout = BIKE_LAYOUT_MAP;
+        g_app->battery_pct = 30.0f;
+        force_batt_prompt = true;
+        apply_theme();
+        show_ride();
+        refresh_batt_prompt(g_app);
+        return;
     } else if (strcmp(scene, "sparespec") == 0 || strcmp(scene, "sensors") == 0) {
         apply_theme();
         if (strcmp(scene, "sensors") == 0) {
@@ -2227,10 +2814,13 @@ void bike_ui_set_demo_visible(bool visible)
 
 bool bike_ui_spare(void)
 {
-    return g_app && g_app->ui.spare;
+    return g_app && g_app->ui.low_cpu;
 }
 
 uint32_t bike_ui_refresh_ms(void)
 {
-    return bike_ui_spare() ? 1000 : 16;
+    if (g_app && g_app->ui.static_map) {
+        return 50;
+    }
+    return bike_ui_spare() ? 40 : 16;
 }

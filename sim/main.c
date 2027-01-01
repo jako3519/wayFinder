@@ -556,7 +556,7 @@ int main(int argc, char **argv)
                 break;
             }
         }
-        lv_delay_ms(bike_ui_spare() ? 200 : 10);
+        lv_delay_ms(bike_ui_refresh_ms());
     }
     return 0;
 }

@@ -2,6 +2,7 @@
 
 #include "bike_app.h"
 #include "bike_ride.h"
+#include "power_model.h"
 
 #include <stdio.h>
 #include <string.h>
@@ -17,6 +18,7 @@ void bike_ui_config_defaults(bike_ui_config_t *cfg)
     memcpy(cfg->slot, k_default_slots, sizeof(k_default_slots));
     cfg->heading_up = 1;
     cfg->road_names = BIKE_ROAD_NAMES_FEW;
+    bike_power_apply_preset(cfg, BIKE_POWER_NORMAL);
 }
 
 bool bike_ui_config_valid(const bike_ui_config_t *cfg)
@@ -34,6 +36,18 @@ bool bike_ui_config_valid(const bike_ui_config_t *cfg)
         }
     }
     if (cfg->road_names > BIKE_ROAD_NAMES_NONE) {
+        return false;
+    }
+    if (cfg->power_preset > BIKE_POWER_CUSTOM) {
+        return false;
+    }
+    if (cfg->backlight_pct != 30 && cfg->backlight_pct != 45 && cfg->backlight_pct != 60 && cfg->backlight_pct != 100) {
+        return false;
+    }
+    if (cfg->static_heading_deg != 30 && cfg->static_heading_deg != 60 && cfg->static_heading_deg != 90) {
+        return false;
+    }
+    if (cfg->auto_dim_s != 8 && cfg->auto_dim_s != 15 && cfg->auto_dim_s != 30) {
         return false;
     }
     return true;
@@ -186,13 +200,24 @@ size_t bike_ui_config_pack(const bike_ui_config_t *cfg, uint8_t *out, size_t out
     memset(out, 0, BIKE_UI_CONFIG_BYTES);
     out[0] = 'W';
     out[1] = 'F';
-    out[2] = 3;
+    out[2] = 4;
     out[3] = cfg->layout;
     memcpy(out + 4, cfg->slot, BIKE_FIELD_SLOTS);
     out[10] = cfg->heading_up ? 1 : 0;
     out[11] = cfg->spare ? 1 : 0;
     out[12] = cfg->spare_auto_off ? 1 : 0;
     out[13] = cfg->road_names;
+    out[14] = cfg->power_preset;
+    out[15] = cfg->backlight_pct;
+    out[16] = cfg->auto_dim ? 1 : 0;
+    out[17] = cfg->auto_dim_s;
+    out[18] = cfg->static_map ? 1 : 0;
+    out[19] = cfg->static_heading_deg;
+    out[20] = cfg->no_anim ? 1 : 0;
+    out[21] = cfg->low_cpu ? 1 : 0;
+    out[22] = cfg->gps_save ? 1 : 0;
+    out[23] = cfg->fields_1hz ? 1 : 0;
+    out[24] = cfg->wifi_off ? 1 : 0;
     return BIKE_UI_CONFIG_BYTES;
 }
 
@@ -203,7 +228,7 @@ bool bike_ui_config_unpack(bike_ui_config_t *cfg, const uint8_t *in, size_t in_n
         return false;
     }
     bike_ui_config_defaults(&tmp);
-    if (in[0] != 'W' || in[1] != 'F' || (in[2] != 1 && in[2] != 2 && in[2] != 3)) {
+    if (in[0] != 'W' || in[1] != 'F' || (in[2] != 1 && in[2] != 2 && in[2] != 3 && in[2] != 4)) {
         return false;
     }
     tmp.layout = in[3];
@@ -215,6 +240,24 @@ bool bike_ui_config_unpack(bike_ui_config_t *cfg, const uint8_t *in, size_t in_n
     }
     if (in[2] >= 3 && in_n >= 14 && in[13] <= BIKE_ROAD_NAMES_NONE) {
         tmp.road_names = in[13];
+    }
+    if (in[2] >= 4 && in_n >= 25) {
+        tmp.power_preset = in[14];
+        tmp.backlight_pct = in[15];
+        tmp.auto_dim = in[16] ? 1 : 0;
+        tmp.auto_dim_s = in[17];
+        tmp.static_map = in[18] ? 1 : 0;
+        tmp.static_heading_deg = in[19];
+        tmp.no_anim = in[20] ? 1 : 0;
+        tmp.low_cpu = in[21] ? 1 : 0;
+        tmp.gps_save = in[22] ? 1 : 0;
+        tmp.fields_1hz = in[23] ? 1 : 0;
+        tmp.wifi_off = in[24] ? 1 : 0;
+    } else if (tmp.spare) {
+        uint8_t roads = tmp.road_names;
+        bike_power_apply_preset(&tmp, BIKE_POWER_SPARE);
+        tmp.road_names = roads;
+        bike_power_mark_custom(&tmp);
     }
     if (!bike_ui_config_valid(&tmp)) {
         return false;

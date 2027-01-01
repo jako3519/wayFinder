@@ -118,8 +118,11 @@ static void tone_rgb(uint8_t *r, uint8_t *g, uint8_t *b)
     if (!bike_theme_saving()) {
         return;
     }
+    /* Soft mute: keep hue, pull toward gray, and dim a little. Roads stay readable. */
     uint8_t yv = (uint8_t)((*r * 30 + *g * 59 + *b * 11) / 100);
-    *r = *g = *b = yv;
+    *r = (uint8_t)(((*r * 72 + yv * 28) / 100) * 94 / 100);
+    *g = (uint8_t)(((*g * 72 + yv * 28) / 100) * 94 / 100);
+    *b = (uint8_t)(((*b * 72 + yv * 28) / 100) * 94 / 100);
 }
 
 static void blend_rgb(int x, int y, uint8_t r, uint8_t g, uint8_t b, uint8_t a)
@@ -139,11 +142,24 @@ static void blend_rgb(int x, int y, uint8_t r, uint8_t g, uint8_t b, uint8_t a)
     put_565(x, y, rgb565(nr, ng, nb));
 }
 
+static uint16_t *g_static_bg;
+static bool g_static_valid;
+static int g_static_mw;
+static int g_static_mh;
+static int g_static_zoom;
+static double g_static_lat;
+static double g_static_lon;
+static float g_static_course;
+static bool g_static_heading_up;
+static float g_rider_sx;
+static float g_rider_sy;
+
 void bike_map_invalidate(void)
 {
     if (g_cache) {
         memset(g_cache, 0, sizeof(tile_slot_t) * TILE_CACHE);
     }
+    g_static_valid = false;
 }
 
 static tile_slot_t *cache_find(int z, int x, int y)
@@ -339,27 +355,8 @@ static float wrap_delta(float delta)
     return delta;
 }
 
-static float snap_course_45(float course)
-{
-    float snapped = floorf(course / 45.0f + 0.5f) * 45.0f;
-    if (snapped >= 360.0f) {
-        snapped -= 360.0f;
-    }
-    if (snapped < 0.0f) {
-        snapped += 360.0f;
-    }
-    return snapped;
-}
-
 static float smooth_course(float course, float speed_kmh)
 {
-    if (bike_theme_saving()) {
-        /* Sparetilstand holds a still frame, so heading jumps in 45 degree steps. */
-        g_shown_course = snap_course_45(course);
-        g_target_course = g_shown_course;
-        g_have_course = true;
-        return g_shown_course;
-    }
     if (!g_have_course) {
         g_shown_course = course;
         g_target_course = course;
@@ -586,14 +583,6 @@ static void road_style(uint8_t cls, int zoom, float *width, uint8_t *r, uint8_t 
         *b = 0xE0;
         *casing = true;
     }
-    if (bike_theme_saving()) {
-        uint8_t yv = (uint8_t)((*r * 30 + *g * 59 + *b * 11) / 100);
-        if (yv > 0x4A) {
-            yv = 0x4A;
-        }
-        *r = *g = *b = yv;
-        return;
-    }
     tone_rgb(r, g, b);
 }
 
@@ -621,10 +610,6 @@ static void draw_vector_map(double lat, double lon, double cx, double cy, int zo
                 continue;
             }
             if (zoom < 14 && f.cls <= 3) {
-                continue;
-            }
-            /* Sparetilstand keeps the major roads and drops the street mesh. */
-            if (bike_theme_saving() && !g_junction && f.cls < 4) {
                 continue;
             }
         }
@@ -764,9 +749,10 @@ static void stroke_route(bike_app_t *app, double cx, double cy, int zoom, float 
                 continue;
             }
             bool saving = bike_theme_saving();
-            uint8_t rr = saving ? 0xB8 : BIKE_ROUTE_R;
-            uint8_t rg = saving ? 0x5D : BIKE_ROUTE_G;
-            uint8_t rb = saving ? 0x8C : BIKE_ROUTE_B;
+            uint8_t rr = BIKE_ROUTE_R;
+            uint8_t rg = BIKE_ROUTE_G;
+            uint8_t rb = BIKE_ROUTE_B;
+            (void)saving;
             if (d <= 4.1f) {
                 blend_rgb(x, y, rr, rg, rb, 255);
             } else if (d < 5.8f) {
@@ -851,7 +837,7 @@ static void draw_rider(int cx, int cy, float course_deg, bool heading_up)
     rot_pt((float)cx, (float)cy, s, c, 0.0f, 6.4f, &nx, &ny);
     rot_pt((float)cx, (float)cy, s, c, 6.2f, 9.6f, &mx, &my);
 
-    if (!saving) {
+    if (true) {
         for (int y = cy + 8; y <= cy + 16; y++) {
             for (int x = cx - 12; x <= cx + 12; x++) {
                 float d = hypotf(((float)x + 0.5f - (float)cx) / 10.0f, ((float)y + 0.5f - (float)(cy + 12)) / 2.6f);
@@ -862,11 +848,12 @@ static void draw_rider(int cx, int cy, float course_deg, bool heading_up)
         }
     }
 
-    uint8_t o = saving ? 0xA6 : 255;
+    uint8_t o = 255;
+    (void)saving;
     stroke_polyline((float[]){tipx, rx, nx, lx, tipx}, (float[]){tipy, ry, ny, ly, tipy}, 5, 1.7f, o, o, o);
-    fill_triangle(tipx, tipy, rx, ry, nx, ny, saving ? 0x30 : 0x24, saving ? 0x45 : 0x3F, saving ? 0x8F : 0xC8, 255);
-    fill_triangle(tipx, tipy, lx, ly, nx, ny, saving ? 0x48 : 0x46, saving ? 0x64 : 0x66, saving ? 0xAE : 0xF5, 255);
-    fill_triangle(tipx, tipy, nx, ny, mx, my, saving ? 0x3B : 0x30, saving ? 0x54 : 0x50, saving ? 0xA0 : 0xE0, 255);
+    fill_triangle(tipx, tipy, rx, ry, nx, ny, 0x24, 0x3F, 0xC8, 255);
+    fill_triangle(tipx, tipy, lx, ly, nx, ny, 0x46, 0x66, 0xF5, 255);
+    fill_triangle(tipx, tipy, nx, ny, mx, my, 0x30, 0x50, 0xE0, 255);
 }
 
 static bool label_hits_route(int tx, int ty, int tw, int th);
@@ -1192,7 +1179,7 @@ static void draw_labels(lv_obj_t *canvas, bike_app_t *app, double cx, double cy,
         draw_label_text(&layer, draw_names[i], draw_x[i], draw_y[i] - 1, halo);
         draw_label_text(&layer, draw_names[i], draw_x[i], draw_y[i] + 1, halo);
         draw_label_text(&layer, draw_names[i], draw_x[i], draw_y[i],
-                        lv_color_hex(bike_theme_saving() ? 0xA5A5A5 : BIKE_HEX_LABEL));
+                        lv_color_hex(bike_theme_saving() ? 0xE4E8EE : BIKE_HEX_LABEL));
     }
     lv_canvas_finish_layer(canvas, &layer);
 }
@@ -1254,8 +1241,9 @@ void bike_map_draw(lv_obj_t *canvas, int mw, int mh, bike_app_t *app, int zoom, 
                 if (bike_theme_saving()) {
                     int r, g, b;
                     rgb565_split(px, &r, &g, &b);
-                    uint8_t yv = (uint8_t)((r * 30 + g * 59 + b * 11) / 100);
-                    px = rgb565(yv, yv, yv);
+                    uint8_t rr = (uint8_t)r, gg = (uint8_t)g, bb = (uint8_t)b;
+                    tone_rgb(&rr, &gg, &bb);
+                    px = rgb565(rr, gg, bb);
                 }
                 put_565(x, y, px);
             }
@@ -1266,7 +1254,30 @@ void bike_map_draw(lv_obj_t *canvas, int mw, int mh, bike_app_t *app, int zoom, 
     stroke_route(app, cx, cy, zoom, course, heading_up, mw, mh);
     clock_gettime(CLOCK_MONOTONIC, &t_route1);
     draw_labels(canvas, app, cx, cy, zoom, course, heading_up, mw, mh);
+    if (app->ui.static_map) {
+        size_t stride = g_db->header.stride;
+        size_t bytes = stride * (size_t)mh;
+        if (g_static_bg == NULL || g_static_mw != mw || g_static_mh != mh) {
+            free(g_static_bg);
+            g_static_bg = malloc(bytes);
+            g_static_mw = mw;
+            g_static_mh = mh;
+        }
+        if (g_static_bg != NULL) {
+            memcpy(g_static_bg, g_db->data, bytes);
+            g_static_valid = true;
+            g_static_zoom = zoom;
+            g_static_lat = lat;
+            g_static_lon = lon;
+            g_static_course = course;
+            g_static_heading_up = heading_up;
+        }
+    } else {
+        g_static_valid = false;
+    }
     draw_rider((int)g_anchor_x, (int)g_anchor_y, course, heading_up);
+    g_rider_sx = g_anchor_x;
+    g_rider_sy = g_anchor_y;
     lv_obj_invalidate(canvas);
     clock_gettime(CLOCK_MONOTONIC, &t1);
     g_draw_us = (uint32_t)((t1.tv_sec - t0.tv_sec) * 1000000 + (t1.tv_nsec - t0.tv_nsec) / 1000);
@@ -1364,7 +1375,7 @@ void bike_map_draw_junction(lv_obj_t *canvas, int mw, int mh, bike_app_t *app, b
     }
     const int zoom = 16;
     /* Block fill: streets and parks sit on top, so the gaps read as city blocks. */
-    lv_canvas_fill_bg(canvas, lv_color_hex(bike_theme_saving() ? 0x161616 : 0x2A3344), LV_OPA_COVER);
+    lv_canvas_fill_bg(canvas, lv_color_hex(bike_theme_saving() ? BIKE_HEX_SAVE_MAP : 0x2A3344), LV_OPA_COVER);
     canvas_bind(canvas, mw, mh);
     g_junction = true;
 
@@ -1428,4 +1439,68 @@ void bike_map_draw_junction(lv_obj_t *canvas, int mw, int mh, bike_app_t *app, b
     }
     g_junction = false;
     lv_obj_invalidate(canvas);
+}
+
+static void static_rider_screen(bike_app_t *app, bool heading_up, int mw, int mh, float *sx, float *sy, float *arrow_course)
+{
+    double lat = app->fix.has_fix ? app->fix.lat_deg : g_static_lat;
+    double lon = app->fix.has_fix ? app->fix.lon_deg : g_static_lon;
+    float dx, dy;
+    g_clat = g_static_lat;
+    g_clon = g_static_lon;
+    g_coslat = (float)cos(g_static_lat * M_PI / 180.0);
+    lonlat_to_local_px(lat, lon, &dx, &dy);
+    local_to_screen(dx, dy, g_static_course, heading_up, mw, mh, sx, sy);
+    if (heading_up) {
+        *arrow_course = wrap_delta(app->fix.course_deg - g_static_course);
+        if (*arrow_course < 0.0f) {
+            *arrow_course += 360.0f;
+        }
+    } else {
+        *arrow_course = app->fix.course_deg;
+    }
+}
+
+bool bike_map_static_needs_redraw(bike_app_t *app, bool heading_up, int heading_deg)
+{
+    if (app == NULL || !g_static_valid || g_static_bg == NULL) {
+        return true;
+    }
+    if (heading_up != g_static_heading_up) {
+        return true;
+    }
+    float delta = wrap_delta(app->fix.course_deg - g_static_course);
+    if (fabsf(delta) > (float)heading_deg) {
+        return true;
+    }
+    float sx, sy, arrow;
+    g_anchor_x = (float)g_static_mw * 0.5f;
+    g_anchor_y = (float)g_static_mh * 0.68f;
+    static_rider_screen(app, heading_up, g_static_mw, g_static_mh, &sx, &sy, &arrow);
+    if (sx < 28.0f || sy < 28.0f || sx > (float)g_static_mw - 28.0f || sy > (float)g_static_mh - 28.0f) {
+        return true;
+    }
+    return false;
+}
+
+bool bike_map_draw_rider(lv_obj_t *canvas, int mw, int mh, bike_app_t *app, bool heading_up)
+{
+    if (canvas == NULL || app == NULL || !g_static_valid || g_static_bg == NULL) {
+        return false;
+    }
+    canvas_bind(canvas, mw, mh);
+    if (g_db == NULL || mw != g_static_mw || mh != g_static_mh) {
+        return false;
+    }
+    memcpy(g_db->data, g_static_bg, g_db->header.stride * (size_t)mh);
+    float sx, sy, arrow;
+    static_rider_screen(app, heading_up, mw, mh, &sx, &sy, &arrow);
+    g_anchor_x = (float)mw * 0.5f;
+    g_anchor_y = (float)mh * 0.68f;
+    /* Arrow follows the live heading even while the map stays frozen. */
+    draw_rider((int)(sx + 0.5f), (int)(sy + 0.5f), arrow, false);
+    g_rider_sx = sx;
+    g_rider_sy = sy;
+    lv_obj_invalidate(canvas);
+    return true;
 }

@@ -10,6 +10,7 @@
 #include "bike_sensors.h"
 #include "bike_tiles.h"
 #include "bike_vmap.h"
+#include "power_model.h"
 
 #include <math.h>
 #include <stdio.h>
@@ -271,6 +272,63 @@ static void test_fields(void)
     CHECK(back.road_names == BIKE_ROAD_NAMES_NONE);
     packed[3] = 3;
     CHECK(!bike_ui_config_unpack(&back, packed, sizeof(packed)));
+    bike_power_apply_preset(&cfg, BIKE_POWER_SPARE);
+    CHECK(cfg.backlight_pct == 60);
+    CHECK(cfg.auto_dim == 0);
+    CHECK(cfg.static_map == 1);
+    CHECK(cfg.static_heading_deg == 30);
+    CHECK(cfg.road_names == BIKE_ROAD_NAMES_FEW);
+    CHECK(cfg.spare == 1);
+    CHECK(bike_power_detect_preset(&cfg) == BIKE_POWER_SPARE);
+    CHECK(bike_ui_config_pack(&cfg, packed, sizeof(packed)) == BIKE_UI_CONFIG_BYTES);
+    CHECK(bike_ui_config_unpack(&back, packed, sizeof(packed)));
+    CHECK(back.backlight_pct == 60);
+    CHECK(back.static_heading_deg == 30);
+    CHECK(back.power_preset == BIKE_POWER_SPARE);
+    bike_power_estimate_t normal_est, spare_est;
+    bike_ui_config_t normal;
+    bike_ui_config_defaults(&normal);
+    bike_power_estimate(&normal, 100.0f, false, false, &normal_est);
+    bike_power_estimate(&cfg, 100.0f, false, false, &spare_est);
+    CHECK(normal.backlight_pct == 60);
+    CHECK(normal.static_map == 0);
+    CHECK(spare_est.total_ma < normal_est.total_ma);
+    CHECK(spare_est.remain_min > normal_est.remain_min);
+    CHECK(spare_est.screen_ma > 40.0f && spare_est.screen_ma < 44.0f);
+    CHECK(cfg.auto_dim == 0);
+    CHECK(bike_power_preset_hours(BIKE_POWER_NORMAL, false) == 10);
+    CHECK(bike_power_preset_hours(BIKE_POWER_SPARE, false) == 16);
+    CHECK(bike_power_preset_hours(BIKE_POWER_LONG, false) == 25);
+    CHECK(bike_power_preset_hours(BIKE_POWER_NORMAL, true) > 10);
+    bike_ui_config_t lng;
+    bike_ui_config_defaults(&lng);
+    bike_power_apply_preset(&lng, BIKE_POWER_LONG);
+    CHECK(lng.backlight_pct == 45);
+    CHECK(lng.auto_dim == 1);
+    CHECK(lng.static_map == 1);
+    CHECK(lng.gps_save == 1);
+    CHECK(lng.no_anim == 1);
+    CHECK(bike_power_detect_preset(&lng) == BIKE_POWER_LONG);
+    bike_ui_config_t tight = cfg;
+    tight.static_heading_deg = 90;
+    bike_power_estimate_t tight_est;
+    bike_power_estimate(&tight, 100.0f, false, false, &tight_est);
+    CHECK(tight_est.cpu_ma < spare_est.cpu_ma);
+    CHECK(spare_est.capacity_mah == BIKE_BATT_INTERNAL_MAH);
+    bike_power_estimate(&cfg, 100.0f, true, false, &spare_est);
+    CHECK(spare_est.capacity_mah == BIKE_BATT_INTERNAL_MAH + BIKE_BATT_MODULE_MAH);
+    cfg.backlight_pct = 30;
+    cfg.auto_dim = 1;
+    cfg.road_names = BIKE_ROAD_NAMES_NONE;
+    bike_power_mark_custom(&cfg);
+    CHECK(cfg.power_preset == BIKE_POWER_CUSTOM);
+    CHECK(cfg.spare == 0);
+    bike_ui_config_defaults(&normal);
+    CHECK(bike_power_feature_save_ma(&normal, BIKE_PWR_FEAT_CPU) < 0.4f);
+    CHECK(bike_power_feature_offer_ma(&normal, BIKE_PWR_FEAT_CPU) > 20.0f);
+    CHECK(bike_power_feature_offer_min(&normal, 100.0f, false, BIKE_PWR_FEAT_GPS) > 0);
+    bike_power_apply_preset(&normal, BIKE_POWER_SPARE);
+    CHECK(bike_power_feature_save_ma(&normal, BIKE_PWR_FEAT_CPU) > 20.0f);
 }
 
 static void test_sensors_tiles(void)
