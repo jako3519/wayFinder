@@ -1,0 +1,54 @@
+#!/usr/bin/env bash
+# Build a ready-to-run Windows simulator folder. Run from the repo root in MSYS2 MinGW64.
+set -euo pipefail
+
+ROOT="$(cd "$(dirname "$0")/.." && pwd)"
+BUILD="$ROOT/build-win"
+OUT="$ROOT/dist/wayfinder-simulator-windows"
+EXE="$BUILD/bike_sim.exe"
+
+cmake -S "$ROOT" -B "$BUILD" -G Ninja -DCMAKE_BUILD_TYPE=Release
+cmake --build "$BUILD" -j
+
+test -f "$EXE"
+
+rm -rf "$OUT"
+mkdir -p "$OUT/data" "$OUT/rides"
+cp "$EXE" "$OUT/bike_sim.exe"
+cp "$ROOT/packaging/windows/start-simulator.bat" "$OUT/start-simulator.bat"
+cp "$ROOT/data/aarhus.gpx" "$OUT/data/aarhus.gpx"
+cp "$ROOT/data/roads.txt" "$OUT/data/roads.txt"
+cp -R "$ROOT/tiles" "$OUT/tiles"
+
+# SDL2 stays a DLL. The MinGW runtime is linked statically.
+SDL_DLL="$(dirname "$(command -v gcc)")/SDL2.dll"
+if [ ! -f "$SDL_DLL" ]; then
+  SDL_DLL="/mingw64/bin/SDL2.dll"
+fi
+test -f "$SDL_DLL"
+cp "$SDL_DLL" "$OUT/SDL2.dll"
+
+echo "Runtime DLLs required by bike_sim.exe:"
+objdump -p "$OUT/bike_sim.exe" | awk '/DLL Name:/ { print $3 }'
+if objdump -p "$OUT/bike_sim.exe" | grep -Eiq 'libgcc_s|libstdc\+\+|libwinpthread'; then
+  echo "bike_sim.exe still depends on a MinGW runtime DLL" >&2
+  exit 1
+fi
+
+# Smoke-test the packaged layout without a desktop window.
+(
+  cd "$OUT"
+  ./bike_sim.exe --headless --gpx data/aarhus.gpx --speed 12 --tiles tiles --rides rides --frames 40
+)
+test -f "$OUT/bike_sim.exe"
+test -f "$OUT/SDL2.dll"
+test -f "$OUT/start-simulator.bat"
+test -f "$OUT/data/aarhus.gpx"
+test -d "$OUT/tiles"
+
+rm -f "$ROOT/dist/wayfinder-simulator-windows.zip"
+(
+  cd "$ROOT/dist"
+  zip -qr wayfinder-simulator-windows.zip wayfinder-simulator-windows
+)
+echo "Wrote $ROOT/dist/wayfinder-simulator-windows.zip"

@@ -68,3 +68,61 @@ jobs:
           name: app-debug-apk
           path: android/app/build/outputs/apk/debug/app-debug.apk
           if-no-files-found: error
+
+  windows-simulator:
+    runs-on: windows-latest
+    timeout-minutes: 30
+    defaults:
+      run:
+        shell: msys2 {0}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: msys2/setup-msys2@v2
+        with:
+          msystem: MINGW64
+          update: true
+          install: >-
+            git
+            zip
+            mingw-w64-x86_64-gcc
+            mingw-w64-x86_64-cmake
+            mingw-w64-x86_64-ninja
+            mingw-w64-x86_64-SDL2
+      - name: Build and package the Windows simulator
+        run: bash scripts/package_windows_sim.sh
+      - name: Upload Windows simulator
+        uses: actions/upload-artifact@v4
+        with:
+          name: wayfinder-simulator-windows
+          path: dist/wayfinder-simulator-windows
+          if-no-files-found: error
+
+  publish-windows-simulator:
+    if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+    needs: windows-simulator
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: wayfinder-simulator-windows
+          path: dist/wayfinder-simulator-windows
+      - name: Zip the Windows simulator
+        run: |
+          cd dist
+          zip -qr wayfinder-simulator-windows.zip wayfinder-simulator-windows
+          test -s wayfinder-simulator-windows.zip
+      - name: Publish the stable Windows download
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          if gh release view simulator-windows --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1; then
+            gh release upload simulator-windows dist/wayfinder-simulator-windows.zip --repo "$GITHUB_REPOSITORY" --clobber
+          else
+            gh release create simulator-windows dist/wayfinder-simulator-windows.zip \
+              --repo "$GITHUB_REPOSITORY" \
+              --title "Wayfinder simulator for Windows" \
+              --notes "Pak zip-filen ud og dobbeltklik på start-simulator.bat."
+          fi

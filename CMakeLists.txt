@@ -97,6 +97,10 @@ target_link_libraries(bike_sim PRIVATE bike_core lvgl SDL2::SDL2)
 if(WIN32)
     target_link_libraries(bike_sim PRIVATE ws2_32)
 endif()
+if(MINGW)
+    # Keep the Windows drop free of libgcc, libstdc++ and winpthread DLLs.
+    target_link_options(bike_sim PRIVATE -static-libgcc -static-libstdc++ -Wl,-Bstatic -lwinpthread -Wl,-Bdynamic)
+endif()
 target_compile_definitions(bike_sim PRIVATE LV_CONF_INCLUDE_SIMPLE)
 target_include_directories(lvgl PUBLIC ${CMAKE_CURRENT_SOURCE_DIR}/sim)
 

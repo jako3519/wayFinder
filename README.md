@@ -10,7 +10,7 @@ Skærmbilleder fra simulatoren:
 
 ## Hvad der virker
 
-- Simulator 240×320 med mus som touch, piletaster eller A/D til skærmskift, og GPX-afspilning.
+- Simulator 240×320 med mus som touch, piletaster eller A/D til skærmskift, og GPX-afspilning. På Windows kan den hentes som zip og startes med `start-simulator.bat`.
 - Offlinekort fra `tiles/{z}/{x}/{y}.png`. Aarhus-fliser ligger i repoet og er tegnet i en mørk, anti-aliaset stil fra OSM-data. Gadenavne tegnes opret på enheden, så kortet kan stå nord-op eller kurs-op.
 - Turn-by-turn: næste sving, afstand til sving, gadenavn når `roads.txt` ligger klar, resterende distance, ETA og “uden for rute” ved mere end 45 m.
 - Optagelse til GPX med start, pause, stop og lap. Filen kan uploades til Garmin Connect eller Strava.
@@ -20,11 +20,12 @@ Skærmbilleder fra simulatoren:
 
 ## Det du skal bruge på Windows
 
-- Git Bash
+- Til at køre simulatoren: kun Windows. Hent zip-filen og dobbeltklik.
+- Git Bash, hvis du selv vil bygge
 - Android Studio med `JAVA_HOME` sat til den medfølgende JBR 21, fx  
   `C:\Program Files\Android\Android Studio\jbr`
 - Samsung Galaxy S24 på samme Wi-Fi som PC’en
-- Til simulatoren: [WSL Ubuntu](https://learn.microsoft.com/windows/wsl/install) **eller** MSYS2
+- Til at bygge simulatoren selv: [WSL Ubuntu](https://learn.microsoft.com/windows/wsl/install) **eller** MSYS2
 
 PC’en i denne opgave har ikke en Bluetooth-peripheral, som telefonen kan finde. Simulatoren lytter derfor på TCP-port 8765 og bruger de samme beskeder som BLE. Den rigtige cykelcomputer bruger BLE.
 
@@ -36,6 +37,14 @@ cd wayFinder
 ```
 
 ## 2. Start simulatoren
+
+### Windows: download og kør
+
+1. Hent [wayfinder-simulator-windows.zip](https://github.com/jako3519/wayFinder/releases/download/simulator-windows/wayfinder-simulator-windows.zip).
+2. Pak zip-filen ud.
+3. Dobbeltklik på `start-simulator.bat`.
+
+Mappen indeholder `bike_sim.exe`, `SDL2.dll`, `tiles`, `data/aarhus.gpx` og `data/roads.txt`. Et vindue på 240×320 åbner, og Aarhus-turen afspilles. Samme zip ligger som artifact `wayfinder-simulator-windows` på pull requests, indtil den faste release findes på `main`.
 
 ### WSL
 
