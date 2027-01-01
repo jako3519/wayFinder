@@ -1,6 +1,6 @@
-# Cykelcomputer
+# Vejviser
 
-DIY GPS-cykelcomputer til Waveshare ESP32-S3-Touch-LCD-2.8 og en Android-app. Firmware og PC-simulator kører den samme app-kode. Boardet er måske ikke ankommet endnu, så den fulde løkke kan testes med simulatoren.
+DIY GPS-cykelcomputer til Waveshare ESP32-S3-Touch-LCD-2.8 og en Android-app. Enheden og appen hedder Vejviser. Firmware og PC-simulator kører den samme app-kode. Boardet er måske ikke ankommet endnu, så den fulde løkke kan testes med simulatoren.
 
 Skærmbilleder fra simulatoren:
 
@@ -31,9 +31,11 @@ PC’en i denne opgave har ikke en Bluetooth-peripheral, som telefonen kan finde
 ## 1. Hent repoet
 
 ```bash
-git clone <repo-url>
-cd <repo-mappe>
+git clone https://origin.cursor.com/git/jakob-lund/vejviser.git
+cd vejviser
 ```
+
+Repoet er privat. Hvis `git clone` spørger om login, så brug den Origin-adgang, der allerede er sat op på maskinen.
 
 ## 2. Start simulatoren
 
@@ -86,7 +88,7 @@ På telefonen: Indstillinger → Om telefonen → tryk på build-nummer, og slå
 ## 4. Forbind telefon og simulator
 
 1. Lad simulatoren køre.
-2. Åbn Cykelcomputer på S24.
+2. Åbn Vejviser på S24.
 3. Fanen **Forbind**: lad “Simulator via TCP” være slået til.
 4. Skriv PC’ens IP og port `8765`.
 5. Tryk **Forbind**. Status skal sige at TCP er forbundet.
@@ -140,7 +142,7 @@ docker run --rm -v "$PWD:/project" -w /project/firmware --device /dev/ttyUSB0 es
 
 På Windows bruges den port, enheden får i Enhedshåndtering. ESP-IDF skal være installeret, eller byg i WSL/Docker.
 
-Læg `tiles` og gerne `aarhus.gpx` på microSD. BLE vækkes med PWR-tasten. I Android-appen slås TCP fra, før du forbinder til `JakobBike`.
+Læg `tiles` og gerne `aarhus.gpx` på microSD. BLE vækkes med PWR-tasten. I Android-appen slås TCP fra, før du forbinder til `Vejviser`.
 
 Protokollen står i [docs/ble-protocol.md](docs/ble-protocol.md).
 

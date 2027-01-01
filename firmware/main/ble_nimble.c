@@ -268,7 +268,7 @@ static int gatt_access(uint16_t conn, uint16_t attr, struct ble_gatt_access_ctxt
         return 0;
     }
     if (ctxt->op == BLE_GATT_ACCESS_OP_READ_CHR) {
-        const char *info = "JakobBikeComputer proto 1";
+        const char *info = "Vejviser proto 1";
         os_mbuf_append(ctxt->om, info, strlen(info));
         return 0;
     }
@@ -303,8 +303,8 @@ static void start_advertising(void)
     struct ble_gap_adv_params adv = {0};
     struct ble_hs_adv_fields fields = {0};
     fields.flags = BLE_HS_ADV_F_DISC_GEN | BLE_HS_ADV_F_BREDR_UNSUP;
-    fields.name = (uint8_t *)"JakobBike";
-    fields.name_len = 9;
+    fields.name = (uint8_t *)"Vejviser";
+    fields.name_len = 8;
     fields.name_is_complete = 1;
     ble_gap_adv_set_fields(&fields);
     adv.conn_mode = BLE_GAP_CONN_MODE_UND;
@@ -474,7 +474,7 @@ void ble_nimble_init(void)
     ble_svc_gatt_init();
     ble_gatts_count_cfg(gatt_svcs);
     ble_gatts_add_svcs(gatt_svcs);
-    ble_svc_gap_device_name_set("JakobBike");
+    ble_svc_gap_device_name_set("Vejviser");
     ble_hs_cfg.sync_cb = on_sync;
     nimble_port_freertos_init(host_task);
 }

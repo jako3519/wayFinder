@@ -127,7 +127,7 @@ object Planner {
             connectTimeout = 20000
             readTimeout = 45000
             headers.forEach { (k, v) -> setRequestProperty(k, v) }
-            setRequestProperty("User-Agent", "JakobBikeComputer/1.0")
+            setRequestProperty("User-Agent", "Vejviser/1.0")
             if (body != null) {
                 doOutput = true
                 outputStream.use { it.write(body.toByteArray()) }

@@ -35,7 +35,7 @@ class BleBikeLink(
             val hasService = result.scanRecord?.serviceUuids?.any {
                 it.uuid.toString().equals(BikeProtocol.SERVICE, ignoreCase = true)
             } == true
-            if (name.contains("JakobBike", ignoreCase = true) || hasService) {
+            if (name.contains("Vejviser", ignoreCase = true) || hasService) {
                 adapter?.bluetoothLeScanner?.stopScan(this)
                 listener.onState(false, "Fandt ${name.ifBlank { result.device.address }}, forbinder...")
                 gatt = result.device.connectGatt(context, false, gattCallback)
@@ -66,7 +66,7 @@ class BleBikeLink(
         override fun onServicesDiscovered(g: BluetoothGatt, status: Int) {
             val svc = g.getService(UUID.fromString(BikeProtocol.SERVICE))
             if (svc == null) {
-                listener.onState(false, "Cykelcomputer-tjenesten blev ikke fundet")
+                listener.onState(false, "Vejviser-tjenesten blev ikke fundet")
                 return
             }
             writeChar = svc.getCharacteristic(UUID.fromString(BikeProtocol.ROUTE_DATA))
@@ -105,7 +105,7 @@ class BleBikeLink(
             listener.onState(false, "Bluetooth er slået fra")
             return
         }
-        listener.onState(false, "Scanner efter JakobBike...")
+        listener.onState(false, "Scanner efter Vejviser...")
         scanner.startScan(scanCallback)
     }
 

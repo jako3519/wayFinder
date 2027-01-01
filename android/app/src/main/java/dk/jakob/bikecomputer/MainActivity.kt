@@ -85,6 +85,7 @@ private fun BikeScreen(vm: BikeViewModel) {
     val tabs = listOf("Forbind", "Tur", "Plan", "Rute", "Indstil")
     Scaffold { pad ->
         Column(Modifier.fillMaxSize().padding(pad)) {
+            Text("Vejviser", modifier = Modifier.padding(start = 12.dp, top = 12.dp, end = 12.dp), style = MaterialTheme.typography.titleLarge)
             Text(state.status, modifier = Modifier.padding(12.dp), style = MaterialTheme.typography.bodyMedium)
             TabRow(selectedTabIndex = tab) {
                 tabs.forEachIndexed { i, title ->
