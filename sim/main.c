@@ -1,0 +1,139 @@
+#include "board_sim.h"
+
+#include "bike_app.h"
+#include "bike_ui.h"
+
+#include "lvgl.h"
+
+#include <SDL.h>
+#include <stdio.h>
+#include <stdlib.h>
+#include <string.h>
+
+#if LV_USE_LODEPNG
+#include "libs/lodepng/lv_lodepng.h"
+#endif
+
+extern void bike_sim_board_start(void);
+
+static void usage(const char *argv0)
+{
+    printf("Usage: %s [--gpx PATH] [--speed FACTOR] [--tiles DIR] [--rides DIR]\n"
+           "          [--tcp-port PORT] [--headless] [--screenshot-dir DIR] [--frames N]\n",
+           argv0);
+}
+
+static bool save_ppm_from_screen(const char *path)
+{
+    lv_draw_buf_t *snap = lv_snapshot_take(lv_screen_active(), LV_COLOR_FORMAT_RGB888);
+    if (snap == NULL) {
+        return false;
+    }
+    FILE *f = fopen(path, "wb");
+    if (f == NULL) {
+        lv_draw_buf_destroy(snap);
+        return false;
+    }
+    int w = snap->header.w;
+    int h = snap->header.h;
+    fprintf(f, "P6\n%d %d\n255\n", w, h);
+    for (int y = 0; y < h; y++) {
+        uint8_t *row = (uint8_t *)snap->data + y * snap->header.stride;
+        fwrite(row, 1, (size_t)w * 3, f);
+    }
+    fclose(f);
+    lv_draw_buf_destroy(snap);
+    return true;
+}
+
+int main(int argc, char **argv)
+{
+    const char *gpx = "data/aarhus.gpx";
+    const char *tiles = "tiles";
+    const char *rides = "rides";
+    const char *shot_dir = NULL;
+    double speed = 8.0;
+    int tcp_port = 8765;
+    bool headless = false;
+    int frames = 0;
+
+    for (int i = 1; i < argc; i++) {
+        if (strcmp(argv[i], "--gpx") == 0 && i + 1 < argc) {
+            gpx = argv[++i];
+        } else if (strcmp(argv[i], "--speed") == 0 && i + 1 < argc) {
+            speed = atof(argv[++i]);
+        } else if (strcmp(argv[i], "--tiles") == 0 && i + 1 < argc) {
+            tiles = argv[++i];
+        } else if (strcmp(argv[i], "--rides") == 0 && i + 1 < argc) {
+            rides = argv[++i];
+        } else if (strcmp(argv[i], "--tcp-port") == 0 && i + 1 < argc) {
+            tcp_port = atoi(argv[++i]);
+        } else if (strcmp(argv[i], "--headless") == 0) {
+            headless = true;
+        } else if (strcmp(argv[i], "--screenshot-dir") == 0 && i + 1 < argc) {
+            shot_dir = argv[++i];
+        } else if (strcmp(argv[i], "--frames") == 0 && i + 1 < argc) {
+            frames = atoi(argv[++i]);
+        } else if (strcmp(argv[i], "--help") == 0) {
+            usage(argv[0]);
+            return 0;
+        }
+    }
+
+    if (headless) {
+        SDL_SetHint(SDL_HINT_VIDEODRIVER, "dummy");
+    }
+
+    setvbuf(stdout, NULL, _IOLBF, 0);
+    bike_sim_configure(gpx, tiles, rides, speed, tcp_port);
+
+    lv_init();
+#if LV_USE_LODEPNG
+    lv_lodepng_init();
+#endif
+    lv_display_t *disp = lv_sdl_window_create(240, 320);
+    lv_sdl_window_set_title(disp, "Cykelcomputer 240x320");
+    lv_sdl_mouse_create();
+
+    bike_sim_board_start();
+
+    static bike_app_t app;
+    bike_app_init(&app);
+    bike_ui_init(&app);
+
+    uint32_t start = lv_tick_get();
+    int shot_stage = 0;
+    while (!bike_sim_should_quit()) {
+        bike_sim_poll_keys();
+        bike_app_tick(&app);
+        bike_ui_refresh(&app);
+        lv_timer_handler();
+
+        if (shot_dir && shot_stage == 0 && lv_tick_get() - start > 1500) {
+            char path[256];
+            snprintf(path, sizeof(path), "%s/ride.ppm", shot_dir);
+            save_ppm_from_screen(path);
+            app.screen = BIKE_SCREEN_NAV;
+            shot_stage = 1;
+        } else if (shot_dir && shot_stage == 1 && lv_tick_get() - start > 2200) {
+            char path[256];
+            snprintf(path, sizeof(path), "%s/nav.ppm", shot_dir);
+            bike_ui_refresh(&app);
+            lv_timer_handler();
+            save_ppm_from_screen(path);
+            shot_stage = 2;
+            if (headless) {
+                break;
+            }
+        }
+
+        if (frames > 0) {
+            frames--;
+            if (frames == 0) {
+                break;
+            }
+        }
+        lv_delay_ms(10);
+    }
+    return 0;
+}

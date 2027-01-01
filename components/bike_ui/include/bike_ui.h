@@ -1,0 +1,14 @@
+#pragma once
+
+#include "bike_app.h"
+
+#ifdef __cplusplus
+extern "C" {
+#endif
+
+void bike_ui_init(bike_app_t *app);
+void bike_ui_refresh(bike_app_t *app);
+
+#ifdef __cplusplus
+}
+#endif

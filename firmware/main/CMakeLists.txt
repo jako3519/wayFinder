@@ -1,0 +1,36 @@
+set(APP_DIR "${CMAKE_CURRENT_LIST_DIR}/../../components")
+
+idf_component_register(
+    SRCS
+        "main.c"
+        "board_esp32s3.c"
+        "ble_nimble.c"
+        "${APP_DIR}/bike_core/src/bike_geo.c"
+        "${APP_DIR}/bike_core/src/bike_nmea.c"
+        "${APP_DIR}/bike_core/src/bike_gpx.c"
+        "${APP_DIR}/bike_core/src/bike_gps.c"
+        "${APP_DIR}/bike_core/src/bike_ride.c"
+        "${APP_DIR}/bike_core/src/bike_nav.c"
+        "${APP_DIR}/bike_core/src/bike_ble_proto.c"
+        "${APP_DIR}/bike_core/src/bike_ble_session.c"
+        "${APP_DIR}/bike_core/src/bike_tiles.c"
+        "${APP_DIR}/bike_core/src/bike_sensors.c"
+        "${APP_DIR}/bike_core/src/bike_power.c"
+        "${APP_DIR}/bike_core/src/bike_record.c"
+        "${APP_DIR}/bike_core/src/bike_app.c"
+        "${APP_DIR}/bike_ui/src/bike_ui.c"
+    INCLUDE_DIRS
+        "."
+        "${APP_DIR}/bike_core/include"
+        "${APP_DIR}/bike_ui/include"
+    REQUIRES
+        nvs_flash
+        driver
+        esp_lcd
+        esp_timer
+        esp_adc
+        fatfs
+        sdmmc
+        bt
+        vfs
+)
