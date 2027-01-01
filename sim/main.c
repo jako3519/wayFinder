@@ -5,6 +5,7 @@
 
 #include "lvgl.h"
 
+#define SDL_MAIN_HANDLED
 #include <SDL.h>
 #include <stdio.h>
 #include <stdlib.h>
@@ -89,6 +90,7 @@ int main(int argc, char **argv)
         }
     }
 
+    SDL_SetMainReady();
     if (headless) {
         SDL_SetHint(SDL_HINT_VIDEODRIVER, "dummy");
     }

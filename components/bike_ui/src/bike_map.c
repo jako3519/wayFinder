@@ -1031,6 +1031,7 @@ void bike_map_draw(lv_obj_t *canvas, int mw, int mh, bike_app_t *app, int zoom, 
     if (getenv("BIKE_MAP_BENCH") != NULL) {
         uint32_t map_us = (uint32_t)((t_map1.tv_sec - t_map0.tv_sec) * 1000000 + (t_map1.tv_nsec - t_map0.tv_nsec) / 1000);
         uint32_t route_us = (uint32_t)((t_route1.tv_sec - t_map1.tv_sec) * 1000000 + (t_route1.tv_nsec - t_map1.tv_nsec) / 1000);
-        fprintf(stderr, "map_draw_us %u vector_us %u route_us %u\n", g_draw_us, map_us, route_us);
+        fprintf(stderr, "map_draw_us %u vector_us %u route_us %u\n", (unsigned)g_draw_us, (unsigned)map_us,
+                (unsigned)route_us);
     }
 }

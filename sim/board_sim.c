@@ -6,6 +6,7 @@
 #include "bike_nav.h"
 #include "bike_ride.h"
 
+#define SDL_MAIN_HANDLED
 #include <SDL.h>
 #include <stdio.h>
 #include <stdlib.h>

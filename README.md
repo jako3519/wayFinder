@@ -11,7 +11,7 @@ Skærmbilleder fra simulatoren:
 ## Hvad der virker
 
 - Simulator 240×320 med mus som touch, piletaster eller A/D til skærmskift, og GPX-afspilning. På Windows kan den hentes som zip og startes med `start-simulator.bat`.
-- Offlinekort fra `data/aarhus.vmap`, en kompakt vektorfil med veje, vand og parker. Enheden tegner kortet selv, så linjerne forbliver skarpe når kortet drejer med kørselsretningen. Gadenavne tegnes opret. Indstillinger skifter mellem kurs-op og nord-op. Rasterfliser bruges kun hvis vektorfilen mangler. Filen er 326 KB for Aarhus. Simulatoren tegner et kortbillede på cirka 2 ms. På ESP32-S3 med 8 MB PSRAM er skønnet 20–30 billeder i sekundet, fordi stregerne tegnes med flydende tal og kortfilen ligger i PSRAM.
+- Offlinekort fra `data/aarhus.vmap`, en kompakt vektorfil med veje, vand og parker. Enheden tegner kortet selv, så linjerne forbliver skarpe når kortet drejer med kørselsretningen. Gadenavne tegnes opret. Indstillinger skifter mellem kurs-op og nord-op. Rasterfliser bruges kun hvis vektorfilen mangler. Filen er 326 KB for Aarhus. Simulatoren tegner et kortbillede på cirka 1,7 ms. På ESP32-S3 med 8 MB PSRAM er skønnet 20–30 billeder i sekundet, fordi stregerne tegnes med flydende tal og kortfilen ligger i PSRAM.
 - Turn-by-turn: næste sving, afstand til sving, gadenavn når `roads.txt` ligger klar, resterende distance, ETA og “uden for rute” ved mere end 45 m.
 - Optagelse til GPX med start, pause, stop og lap. Filen kan uploades til Garmin Connect eller Strava.
 - Simulatoren viser falske puls-, kadence- og effektsensorer.
