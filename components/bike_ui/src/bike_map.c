@@ -312,6 +312,9 @@ float bike_map_north_deg(bool heading_up, float course_deg)
 
 bool bike_map_heading_settling(void)
 {
+    if (bike_theme_saving()) {
+        return false;
+    }
     float delta = g_target_course - g_shown_course;
     while (delta > 180.0f) {
         delta -= 360.0f;
@@ -335,8 +338,27 @@ static float wrap_delta(float delta)
     return delta;
 }
 
+static float snap_course_45(float course)
+{
+    float snapped = floorf(course / 45.0f + 0.5f) * 45.0f;
+    if (snapped >= 360.0f) {
+        snapped -= 360.0f;
+    }
+    if (snapped < 0.0f) {
+        snapped += 360.0f;
+    }
+    return snapped;
+}
+
 static float smooth_course(float course, float speed_kmh)
 {
+    if (bike_theme_saving()) {
+        /* Sparetilstand holds a still frame, so heading jumps in 45 degree steps. */
+        g_shown_course = snap_course_45(course);
+        g_target_course = g_shown_course;
+        g_have_course = true;
+        return g_shown_course;
+    }
     if (!g_have_course) {
         g_shown_course = course;
         g_target_course = course;
@@ -557,10 +579,10 @@ static void road_style(uint8_t cls, int zoom, float *width, uint8_t *r, uint8_t 
     }
     if (g_junction) {
         /* The mini-map is small, so streets need more contrast than the ride map. */
-        *width += 2.4f;
-        *r = 0x8E;
-        *g = 0x9A;
-        *b = 0xB0;
+        *width += 3.2f;
+        *r = 0xC5;
+        *g = 0xD0;
+        *b = 0xE0;
         *casing = true;
     }
     if (bike_theme_saving()) {
@@ -1081,13 +1103,93 @@ void bike_map_draw(lv_obj_t *canvas, int mw, int mh, bike_app_t *app, int zoom, 
     }
 }
 
+static void snap_junction_to_road(double *lat, double *lon)
+{
+    if (!bike_vmap_ready()) {
+        return;
+    }
+    double best = 1e12;
+    double best_lat = *lat;
+    double best_lon = *lon;
+    uint32_t count = bike_vmap_count();
+    float coslat = (float)cos(*lat * M_PI / 180.0);
+    for (uint32_t i = 0; i < count; i++) {
+        bike_vmap_feature_t f;
+        if (!bike_vmap_feature(i, &f) || f.kind != BIKE_VMAP_ROAD || f.cls < 3) {
+            continue;
+        }
+        for (uint16_t p = 0; p < f.count; p++) {
+            double plat, plon;
+            bike_vmap_point(&f, p, &plat, &plon);
+            double dy = (plat - *lat) * 110540.0;
+            double dx = (plon - *lon) * 111320.0 * (double)coslat;
+            double d = dx * dx + dy * dy;
+            if (d < best) {
+                best = d;
+                best_lat = plat;
+                best_lon = plon;
+            }
+        }
+    }
+    /* GPX turn vertices can sit off the street mesh. Frame the nearby junction. */
+    if (best < 220.0 * 220.0 && best > 18.0 * 18.0) {
+        *lat = best_lat;
+        *lon = best_lon;
+    }
+}
+
+static void draw_route_chevrons(bike_app_t *app, float course, bool heading_up, int mw, int mh)
+{
+    if (app->route.count < 2) {
+        return;
+    }
+    float traveled = 0.0f;
+    float next_mark = 18.0f;
+    size_t n = app->route.count;
+    if (n > BIKE_GPX_MAX_POINTS) {
+        n = BIKE_GPX_MAX_POINTS;
+    }
+    for (size_t i = 1; i < n; i++) {
+        float dx0, dy0, dx1, dy1, x0, y0, x1, y1;
+        lonlat_to_local_px(app->route.points[i - 1].lat_deg, app->route.points[i - 1].lon_deg, &dx0, &dy0);
+        lonlat_to_local_px(app->route.points[i].lat_deg, app->route.points[i].lon_deg, &dx1, &dy1);
+        local_to_screen(dx0, dy0, course, heading_up, mw, mh, &x0, &y0);
+        local_to_screen(dx1, dy1, course, heading_up, mw, mh, &x1, &y1);
+        float seg = hypotf(x1 - x0, y1 - y0);
+        if (seg < 0.5f) {
+            continue;
+        }
+        float ux = (x1 - x0) / seg;
+        float uy = (y1 - y0) / seg;
+        while (next_mark <= traveled + seg) {
+            float t = next_mark - traveled;
+            float cx = x0 + ux * t;
+            float cy = y0 + uy * t;
+            if (cx > 10 && cy > 10 && cx < mw - 10 && cy < mh - 10) {
+                float px = -uy;
+                float py = ux;
+                float tipx = cx + ux * 5.0f;
+                float tipy = cy + uy * 5.0f;
+                float lx = cx - ux * 3.5f + px * 4.0f;
+                float ly = cy - uy * 3.5f + py * 4.0f;
+                float rx = cx - ux * 3.5f - px * 4.0f;
+                float ry = cy - uy * 3.5f - py * 4.0f;
+                stroke_polyline((float[]){lx, tipx, rx}, (float[]){ly, tipy, ry}, 3, 1.6f, 255, 255, 255);
+            }
+            next_mark += 26.0f;
+        }
+        traveled += seg;
+    }
+}
+
 void bike_map_draw_junction(lv_obj_t *canvas, int mw, int mh, bike_app_t *app, bool heading_up)
 {
     if (canvas == NULL || app == NULL || !map_bufs_ready()) {
         return;
     }
-    const int zoom = 17;
-    lv_canvas_fill_bg(canvas, lv_color_hex(bike_theme_saving() ? BIKE_HEX_SAVE_MAP : BIKE_HEX_MAP_BG), LV_OPA_COVER);
+    const int zoom = 16;
+    /* Block fill: streets and parks sit on top, so the gaps read as city blocks. */
+    lv_canvas_fill_bg(canvas, lv_color_hex(bike_theme_saving() ? 0x161616 : 0x2A3344), LV_OPA_COVER);
     canvas_bind(canvas, mw, mh);
     g_junction = true;
 
@@ -1096,6 +1198,9 @@ void bike_map_draw_junction(lv_obj_t *canvas, int mw, int mh, bike_app_t *app, b
     if (turn_lat == 0.0 && turn_lon == 0.0) {
         turn_lat = app->fix.has_fix ? app->fix.lat_deg : 56.1572;
         turn_lon = app->fix.has_fix ? app->fix.lon_deg : 10.2107;
+    }
+    if (vmap_ensure()) {
+        snap_junction_to_road(&turn_lat, &turn_lon);
     }
     double cx, cy;
     bike_lonlat_to_world_px(turn_lon, turn_lat, zoom, &cx, &cy);
@@ -1107,12 +1212,13 @@ void bike_map_draw_junction(lv_obj_t *canvas, int mw, int mh, bike_app_t *app, b
 
     /* Keep the junction in the middle and let the rider arrow travel toward it. */
     g_anchor_x = mw * 0.50f;
-    g_anchor_y = mh * 0.42f;
+    g_anchor_y = mh * 0.40f;
 
     if (vmap_ensure()) {
         draw_vector_map(turn_lat, turn_lon, cx, cy, zoom, course, heading_up, mw, mh);
     }
     stroke_route(app, cx, cy, zoom, course, heading_up, mw, mh);
+    draw_route_chevrons(app, course, heading_up, mw, mh);
     draw_labels(canvas, app, cx, cy, zoom, course, heading_up, mw, mh);
 
     double rider_lat = app->fix.has_fix ? app->fix.lat_deg : turn_lat;
