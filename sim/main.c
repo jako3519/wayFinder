@@ -1,6 +1,7 @@
 #include "board_sim.h"
 
 #include "bike_app.h"
+#include "bike_map.h"
 #include "bike_ui.h"
 
 #include "lvgl.h"
@@ -36,6 +37,7 @@ static void usage(const char *argv0)
 {
     printf("Usage: %s [--gpx PATH] [--speed FACTOR] [--tiles DIR] [--rides DIR]\n"
            "          [--tcp-port PORT] [--seek SEC] [--scale N] [--real-size] [--scene NAME]\n"
+           "          [--road-names alle|faa|ingen]\n"
            "          [--headless] [--screenshot-dir DIR] [--frames N]\n",
            argv0);
 }
@@ -300,6 +302,7 @@ int main(int argc, char **argv)
     bool real_size = false;
     const char *scene = NULL;
     const char *dump = NULL;
+    const char *road_names = NULL;
 
     for (int i = 1; i < argc; i++) {
         if (strcmp(argv[i], "--gpx") == 0 && i + 1 < argc) {
@@ -324,6 +327,8 @@ int main(int argc, char **argv)
             scale_set = true;
         } else if (strcmp(argv[i], "--real-size") == 0) {
             real_size = true;
+        } else if (strcmp(argv[i], "--road-names") == 0 && i + 1 < argc) {
+            road_names = argv[++i];
         } else if (strcmp(argv[i], "--scene") == 0 && i + 1 < argc) {
             scene = argv[++i];
         } else if (strcmp(argv[i], "--dump") == 0 && i + 1 < argc) {
@@ -445,6 +450,16 @@ int main(int argc, char **argv)
     bike_ui_init(&app);
     if (scene) {
         bike_ui_show_scene(scene);
+    }
+    if (road_names != NULL) {
+        if (strcmp(road_names, "alle") == 0 || strcmp(road_names, "Alle") == 0) {
+            app.ui.road_names = 0;
+        } else if (strcmp(road_names, "ingen") == 0 || strcmp(road_names, "Ingen") == 0) {
+            app.ui.road_names = 2;
+        } else {
+            app.ui.road_names = 1;
+        }
+        bike_map_invalidate();
     }
     if (scene != NULL || dump != NULL) {
         bike_ui_set_demo_visible(false);

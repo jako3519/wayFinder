@@ -263,6 +263,12 @@ static void test_fields(void)
     CHECK(bike_ui_config_unpack(&back, packed, sizeof(packed)));
     CHECK(back.layout == 1);
     CHECK(back.spare == 1);
+    CHECK(cfg.road_names == BIKE_ROAD_NAMES_FEW);
+    CHECK(back.road_names == BIKE_ROAD_NAMES_FEW);
+    cfg.road_names = BIKE_ROAD_NAMES_NONE;
+    CHECK(bike_ui_config_pack(&cfg, packed, sizeof(packed)) == BIKE_UI_CONFIG_BYTES);
+    CHECK(bike_ui_config_unpack(&back, packed, sizeof(packed)));
+    CHECK(back.road_names == BIKE_ROAD_NAMES_NONE);
     packed[3] = 3;
     CHECK(!bike_ui_config_unpack(&back, packed, sizeof(packed)));
 }

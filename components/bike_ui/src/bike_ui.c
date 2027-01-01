@@ -77,8 +77,8 @@ static lv_obj_t *tur_scrim;
 static lv_obj_t *tur_sheet;
 static lv_obj_t *lbl_tur_time;
 static lv_obj_t *tur_rec_dot;
-static lv_obj_t *menu_rows[7];
-static lv_obj_t *menu_vals[7];
+static lv_obj_t *menu_rows[8];
+static lv_obj_t *menu_vals[8];
 static lv_obj_t *spare_switch;
 static lv_obj_t *spare_knob;
 static lv_obj_t *picker_rows[BIKE_FIELD_COUNT];
@@ -97,6 +97,7 @@ static lv_obj_t *demo_lbl;
 #endif
 
 static uint8_t shown_layout = 255;
+static uint8_t shown_road_names = 255;
 static uint8_t shown_slots[BIKE_FIELD_SLOTS];
 static bool shown_spare;
 static int picker_slot = -1;
@@ -743,6 +744,12 @@ static void menu_row_cb(lv_event_t *e)
         g_app->ui.spare = g_app->ui.spare ? 0 : 1;
         persist_ui();
         apply_theme();
+        open_menu();
+    } else if (row == 7) {
+        g_app->ui.road_names = (uint8_t)((g_app->ui.road_names + 1) % 3);
+        persist_ui();
+        bike_map_invalidate();
+        last_map_zoom = -1;
         open_menu();
     }
 }
@@ -1483,9 +1490,11 @@ static void build_menu(void)
     lv_label_set_text(title, "Menu");
     lv_obj_set_pos(title, 28, 26);
 
-    const char *names[] = {"Tur", "Datafelter", "Kortretning", "Sensorer", "Ruter", "Lysstyrke", "Sparetilstand"};
-    for (int i = 0; i < 7; i++) {
-        menu_rows[i] = make_row(scr_menu, 52 + i * 34, names[i], menu_row_cb, i);
+    const char *names[] = {"Tur", "Datafelter", "Kortretning", "Sensorer", "Ruter", "Lysstyrke", "Sparetilstand",
+                           "Vejnavne"};
+    for (int i = 0; i < 8; i++) {
+        menu_rows[i] = make_row(scr_menu, 50 + i * 30, names[i], menu_row_cb, i);
+        lv_obj_set_height(menu_rows[i], 28);
         menu_vals[i] = make_label(menu_rows[i], &font_ui_11, COL_MUTED);
         lv_obj_align(menu_vals[i], LV_ALIGN_RIGHT_MID, i == 6 ? -40 : -18, 0);
         if (i == 0) {
@@ -1498,7 +1507,7 @@ static void build_menu(void)
             lv_obj_clear_flag(menu_rec_dot, LV_OBJ_FLAG_SCROLLABLE);
             lv_obj_add_flag(menu_rec_dot, LV_OBJ_FLAG_HIDDEN);
         }
-        if (i < 6) {
+        if (i != 6) {
             lv_obj_t *chev = make_label(menu_rows[i], &font_ui_12, lv_color_hex(0x8490A3));
             lv_label_set_text(chev, ">");
             lv_obj_align(chev, LV_ALIGN_RIGHT_MID, -8, 0);
@@ -1851,6 +1860,10 @@ void bike_ui_refresh(bike_app_t *app)
     if (app->ui.layout != shown_layout || memcmp(app->ui.slot, shown_slots, BIKE_FIELD_SLOTS) != 0) {
         layout_ride();
     }
+    if (app->ui.road_names != shown_road_names) {
+        shown_road_names = app->ui.road_names;
+        last_map_zoom = -1;
+    }
     g_heading_up = app->ui.heading_up != 0;
 
     snprintf(buf, sizeof(buf), "%02d:%02d", app->clock_h, app->clock_m);
@@ -2057,6 +2070,9 @@ void bike_ui_refresh(bike_app_t *app)
         lv_label_set_text(menu_vals[4], "");
         lv_label_set_text(menu_vals[5], "Auto");
         lv_label_set_text(menu_vals[6], "");
+        lv_label_set_text(menu_vals[7], app->ui.road_names == BIKE_ROAD_NAMES_ALL
+                                            ? "Alle"
+                                            : app->ui.road_names == BIKE_ROAD_NAMES_NONE ? "Ingen" : "Få");
     }
     if (picker_open && picker_slot >= 0) {
         for (int i = 0; i < BIKE_FIELD_COUNT; i++) {

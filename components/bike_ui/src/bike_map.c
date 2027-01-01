@@ -1,6 +1,7 @@
 #include "bike_map.h"
 
 #include "bike_board.h"
+#include "bike_fields.h"
 #include "bike_fonts.h"
 #include "bike_gpx.h"
 #include "bike_roads.h"
@@ -730,10 +731,10 @@ static void stroke_route(bike_app_t *app, double cx, double cy, int zoom, float 
         best[i] = 1e6f;
     }
     for (size_t i = 1; i < n; i++) {
-        int x0 = (int)floorf((sx[i - 1] < sx[i] ? sx[i - 1] : sx[i]) - 9);
-        int x1 = (int)ceilf((sx[i - 1] > sx[i] ? sx[i - 1] : sx[i]) + 9);
-        int y0 = (int)floorf((sy[i - 1] < sy[i] ? sy[i - 1] : sy[i]) - 9);
-        int y1 = (int)ceilf((sy[i - 1] > sy[i] ? sy[i - 1] : sy[i]) + 9);
+        int x0 = (int)floorf((sx[i - 1] < sx[i] ? sx[i - 1] : sx[i]) - 16);
+        int x1 = (int)ceilf((sx[i - 1] > sx[i] ? sx[i - 1] : sx[i]) + 16);
+        int y0 = (int)floorf((sy[i - 1] < sy[i] ? sy[i - 1] : sy[i]) - 16);
+        int y1 = (int)ceilf((sy[i - 1] > sy[i] ? sy[i - 1] : sy[i]) + 16);
         if (x0 < 0) {
             x0 = 0;
         }
@@ -868,6 +869,8 @@ static void draw_rider(int cx, int cy, float course_deg, bool heading_up)
     fill_triangle(tipx, tipy, nx, ny, mx, my, saving ? 0x3B : 0x30, saving ? 0x54 : 0x50, saving ? 0xA0 : 0xE0, 255);
 }
 
+static bool label_hits_route(int tx, int ty, int tw, int th);
+
 static void draw_label_text(lv_layer_t *layer, const char *text, int x, int y, lv_color_t color)
 {
     lv_draw_label_dsc_t dsc;
@@ -878,6 +881,171 @@ static void draw_label_text(lv_layer_t *layer, const char *text, int x, int y, l
     dsc.opa = LV_OPA_COVER;
     lv_area_t area = {x, y, x + 150, y + 18};
     lv_draw_label(layer, &dsc, &area);
+}
+
+static void draw_label_text_opa(lv_layer_t *layer, const char *text, int x, int y, lv_color_t color, lv_opa_t opa)
+{
+    lv_draw_label_dsc_t dsc;
+    lv_draw_label_dsc_init(&dsc);
+    dsc.font = &font_ui_9;
+    dsc.color = color;
+    dsc.text = text;
+    dsc.opa = opa;
+    lv_area_t area = {x, y, x + 140, y + 14};
+    lv_draw_label(layer, &dsc, &area);
+}
+
+static void fill_name_pill(int x, int y, int w, int h, lv_opa_t opa)
+{
+    int radius = h / 2;
+    for (int py = y; py < y + h; py++) {
+        for (int px = x; px < x + w; px++) {
+            int dx = 0;
+            int dy = 0;
+            if (px < x + radius) {
+                dx = (x + radius) - px;
+            } else if (px >= x + w - radius) {
+                dx = px - (x + w - radius - 1);
+            }
+            if (py < y + radius) {
+                dy = (y + radius) - py;
+            } else if (py >= y + h - radius) {
+                dy = py - (y + h - radius - 1);
+            }
+            if (dx * dx + dy * dy > radius * radius) {
+                continue;
+            }
+            blend_rgb(px, py, 0x08, 0x0C, 0x12, opa);
+        }
+    }
+}
+
+static bool pill_blocked(int x, int y, int w, int h, int mw, int mh)
+{
+    if (x < 4 || y < 24 || x + w > mw - 4 || y + h > mh - 4) {
+        return true;
+    }
+    /* Compass and menu sit on the map corners. */
+    if (y < 62 && (x < 42 || x + w > mw - 42)) {
+        return true;
+    }
+    /* Scale bracket sits in the lower-left of the ride map. */
+    if (!g_junction && x < 100 && y + h > mh - 42) {
+        return true;
+    }
+    if (x < g_anchor_x + 22 && x + w > g_anchor_x - 22 && y < g_anchor_y + 24 && y + h > g_anchor_y - 26) {
+        return true;
+    }
+    return label_hits_route(x, y, w, h);
+}
+
+static void draw_few_labels(lv_obj_t *canvas, bike_app_t *app, float course, bool heading_up, int mw, int mh)
+{
+    const char *here = NULL;
+    const char *next = NULL;
+    if (app->fix.has_fix) {
+        /* The bundled road lines sit off the GPX in places, so allow a wide snap. */
+        here = bike_roads_nearest(app->fix.lat_deg, app->fix.lon_deg, 220.0);
+    }
+    if (app->nav.active && app->nav.next_turn != BIKE_TURN_NONE && app->nav.next_turn != BIKE_TURN_ARRIVE &&
+        app->route.count >= 2) {
+        size_t start = app->nav.next_turn_index;
+        if (start >= app->route.count) {
+            start = app->route.count - 1;
+        }
+        const char *fallback = NULL;
+        for (size_t k = start; k < app->route.count && k < start + 10; k++) {
+            const char *name = bike_roads_nearest(app->route.points[k].lat_deg, app->route.points[k].lon_deg, 180.0);
+            if (name == NULL) {
+                continue;
+            }
+            if (fallback == NULL) {
+                fallback = name;
+            }
+            if (here == NULL || strcmp(name, here) != 0) {
+                next = name;
+                break;
+            }
+        }
+        /* Stay quiet when the turn continues on the same street. */
+        if (next == NULL && fallback != NULL && (here == NULL || strcmp(fallback, here) != 0)) {
+            next = fallback;
+        }
+    }
+    if (here == NULL && next == NULL) {
+        return;
+    }
+
+    lv_opa_t opa = bike_map_heading_settling() ? LV_OPA_30 : LV_OPA_80;
+    lv_opa_t text_opa = bike_map_heading_settling() ? LV_OPA_40 : LV_OPA_COVER;
+    lv_layer_t layer;
+    lv_canvas_init_layer(canvas, &layer);
+
+    if (next != NULL) {
+        float dx, dy, sx, sy;
+        lonlat_to_local_px(app->nav.next_turn_lat, app->nav.next_turn_lon, &dx, &dy);
+        local_to_screen(dx, dy, course, heading_up, mw, mh, &sx, &sy);
+        lv_point_t size;
+        lv_text_get_size(&size, next, &font_ui_9, 0, 0, 120, LV_TEXT_FLAG_NONE);
+        int pw = size.x + 10;
+        int ph = 14;
+        int px = (int)sx - pw / 2;
+        int py = (int)sy - ph - 10;
+        static const int nudges[][2] = {{0, -18}, {34, -14}, {-34, -14}, {42, 6}, {-42, 6}, {0, -34},
+                                        {52, -24}, {-52, -24}, {28, 22}, {-28, 22}};
+        bool placed = false;
+        for (int i = 0; i < 10 && !placed; i++) {
+            int tx = px + nudges[i][0];
+            int ty = py + nudges[i][1];
+            if (tx < 6) {
+                tx = 6;
+            }
+            if (tx + pw > mw - 6) {
+                tx = mw - 6 - pw;
+            }
+            if (!pill_blocked(tx, ty, pw, ph, mw, mh)) {
+                px = tx;
+                py = ty;
+                placed = true;
+            }
+        }
+        if (placed) {
+            fill_name_pill(px, py, pw, ph, opa);
+            draw_label_text_opa(&layer, next, px + 5, py + 2, lv_color_hex(0xFFFFFF), text_opa);
+        }
+    }
+
+    if (here != NULL) {
+        lv_point_t size;
+        lv_text_get_size(&size, here, &font_ui_9, 0, 0, 140, LV_TEXT_FLAG_NONE);
+        int pw = size.x + 12;
+        int ph = 15;
+        if (pw > mw - 16) {
+            pw = mw - 16;
+        }
+        int base_y = mh > 280 ? mh - 72 : mh - 22;
+        bool placed_here = false;
+        for (int row = 0; row < 5 && !placed_here; row++) {
+            int py = base_y - row * 16;
+            int xs[] = {(mw - pw) / 2, mw - pw - 8, 8, mw - pw - 8, 8};
+            for (int i = 0; i < 5; i++) {
+                int px = xs[i];
+                if (px < 6) {
+                    px = 6;
+                }
+                if (px + pw > mw - 6) {
+                    px = mw - 6 - pw;
+                }
+                if (!pill_blocked(px, py, pw, ph, mw, mh)) {
+                    fill_name_pill(px, py, pw, ph, opa);
+                    draw_label_text_opa(&layer, here, px + 6, py + 2, lv_color_hex(0xFFFFFF), text_opa);
+                    placed_here = true;
+                    break;
+                }
+            }
+        }
+    }
+    lv_canvas_finish_layer(canvas, &layer);
 }
 
 static bool label_hits_route(int tx, int ty, int tw, int th)
@@ -899,9 +1067,9 @@ static bool label_hits_route(int tx, int ty, int tw, int th)
     if (y1 > g_mh) {
         y1 = g_mh;
     }
-    for (int y = ty; y < y1; y += 2) {
-        for (int x = tx; x < x1; x += 3) {
-            if (g_route_best[y * g_mw + x] < 10.0f) {
+    for (int y = ty; y < y1; y++) {
+        for (int x = tx; x < x1; x++) {
+            if (g_route_best[y * g_mw + x] < 14.0f) {
                 return true;
             }
         }
@@ -917,6 +1085,13 @@ static bool boxes_overlap(int ax, int ay, int aw, int ah, int bx, int by, int bw
 static void draw_labels(lv_obj_t *canvas, bike_app_t *app, double cx, double cy, int zoom, float course,
                         bool heading_up, int mw, int mh)
 {
+    if (app->ui.road_names == BIKE_ROAD_NAMES_NONE) {
+        return;
+    }
+    if (app->ui.road_names == BIKE_ROAD_NAMES_FEW) {
+        draw_few_labels(canvas, app, course, heading_up, mw, mh);
+        return;
+    }
     const char *names[8];
     double lats[8];
     double lons[8];

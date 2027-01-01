@@ -16,6 +16,7 @@ void bike_ui_config_defaults(bike_ui_config_t *cfg)
     cfg->layout = BIKE_LAYOUT_MAP;
     memcpy(cfg->slot, k_default_slots, sizeof(k_default_slots));
     cfg->heading_up = 1;
+    cfg->road_names = BIKE_ROAD_NAMES_FEW;
 }
 
 bool bike_ui_config_valid(const bike_ui_config_t *cfg)
@@ -31,6 +32,9 @@ bool bike_ui_config_valid(const bike_ui_config_t *cfg)
         if (cfg->slot[i] >= BIKE_FIELD_COUNT) {
             return false;
         }
+    }
+    if (cfg->road_names > BIKE_ROAD_NAMES_NONE) {
+        return false;
     }
     return true;
 }
@@ -182,12 +186,13 @@ size_t bike_ui_config_pack(const bike_ui_config_t *cfg, uint8_t *out, size_t out
     memset(out, 0, BIKE_UI_CONFIG_BYTES);
     out[0] = 'W';
     out[1] = 'F';
-    out[2] = 2;
+    out[2] = 3;
     out[3] = cfg->layout;
     memcpy(out + 4, cfg->slot, BIKE_FIELD_SLOTS);
     out[10] = cfg->heading_up ? 1 : 0;
     out[11] = cfg->spare ? 1 : 0;
     out[12] = cfg->spare_auto_off ? 1 : 0;
+    out[13] = cfg->road_names;
     return BIKE_UI_CONFIG_BYTES;
 }
 
@@ -198,15 +203,18 @@ bool bike_ui_config_unpack(bike_ui_config_t *cfg, const uint8_t *in, size_t in_n
         return false;
     }
     bike_ui_config_defaults(&tmp);
-    if (in[0] != 'W' || in[1] != 'F' || (in[2] != 1 && in[2] != 2)) {
+    if (in[0] != 'W' || in[1] != 'F' || (in[2] != 1 && in[2] != 2 && in[2] != 3)) {
         return false;
     }
     tmp.layout = in[3];
     memcpy(tmp.slot, in + 4, BIKE_FIELD_SLOTS);
     tmp.heading_up = in[10] ? 1 : 0;
-    if (in[2] == 2 && in_n >= 13) {
+    if (in[2] >= 2 && in_n >= 13) {
         tmp.spare = in[11] ? 1 : 0;
         tmp.spare_auto_off = in[12] ? 1 : 0;
+    }
+    if (in[2] >= 3 && in_n >= 14 && in[13] <= BIKE_ROAD_NAMES_NONE) {
+        tmp.road_names = in[13];
     }
     if (!bike_ui_config_valid(&tmp)) {
         return false;

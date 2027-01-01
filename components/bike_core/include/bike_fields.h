@@ -39,7 +39,12 @@ typedef struct {
     uint8_t heading_up;
     uint8_t spare;
     uint8_t spare_auto_off;
+    uint8_t road_names; /* 0 Alle, 1 Få, 2 Ingen */
 } bike_ui_config_t;
+
+#define BIKE_ROAD_NAMES_ALL 0
+#define BIKE_ROAD_NAMES_FEW 1
+#define BIKE_ROAD_NAMES_NONE 2
 
 static inline int bike_layout_slot_count(uint8_t layout)
 {
