@@ -30,12 +30,14 @@ test -f "$SDL_DLL"
 cp "$SDL_DLL" "$OUT/SDL2.dll"
 
 # MSYS2's SDL2.dll is sdl2-compat and loads SDL3.dll at runtime.
-SDL3_DLL="$(dirname "$SDL_DLL")/SDL3.dll"
-if [ ! -f "$SDL3_DLL" ]; then
-  SDL3_DLL="/mingw64/bin/SDL3.dll"
-fi
-test -f "$SDL3_DLL"
-cp "$SDL3_DLL" "$OUT/SDL3.dll"
+# The MSYS2 SDL3.dll imports libiconv-2.dll, which is not a Windows system DLL.
+# Bundle the official SDL3 build instead.
+SDL3_URL="https://github.com/libsdl-org/SDL/releases/download/release-3.4.22/SDL3-3.4.22-win32-x64.zip"
+SDL3_TMP="$(mktemp -d)"
+curl -fsSL -o "$SDL3_TMP/SDL3.zip" "$SDL3_URL"
+unzip -p "$SDL3_TMP/SDL3.zip" SDL3.dll > "$OUT/SDL3.dll"
+test -s "$OUT/SDL3.dll"
+rm -rf "$SDL3_TMP"
 
 echo "Runtime DLLs required by bike_sim.exe:"
 objdump -p "$OUT/bike_sim.exe" | awk '/DLL Name:/ { print $3 }'
@@ -69,6 +71,58 @@ test -f "$OUT/data/roads.txt"
 test -d "$OUT/tiles"
 if objdump -p "$OUT/bike_sim.exe" | grep -Eiq 'libwinpthread'; then
   test -f "$OUT/libwinpthread-1.dll"
+fi
+
+bundled_dll() {
+  local want="$1"
+  local found
+  found="$(find "$OUT" -maxdepth 1 -type f -iname "$want" -print -quit)"
+  if [ -n "$found" ]; then
+    printf '%s\n' "$found"
+    return 0
+  fi
+  return 1
+}
+
+is_system_dll() {
+  local name="$1"
+  local lower
+  lower="$(printf '%s' "$name" | tr '[:upper:]' '[:lower:]')"
+  case "$lower" in
+    api-ms-win-*|ext-ms-win-*) return 0 ;;
+  esac
+  local dir
+  for dir in /c/Windows/System32 /c/Windows/SysWOW64; do
+    if [ -f "$dir/$name" ]; then
+      return 0
+    fi
+    if find "$dir" -maxdepth 1 -type f -iname "$name" -print -quit | grep -q .; then
+      return 0
+    fi
+  done
+  return 1
+}
+
+echo "Checking bundled DLL dependencies:"
+missing=0
+while IFS= read -r binary; do
+  echo "  $binary"
+  while IFS= read -r dep; do
+    [ -n "$dep" ] || continue
+    if bundled_dll "$dep" >/dev/null; then
+      echo "    $dep (bundled)"
+    elif is_system_dll "$dep"; then
+      echo "    $dep (system)"
+    else
+      echo "    $dep MISSING" >&2
+      missing=1
+    fi
+  done < <(objdump -p "$binary" | awk '/DLL Name:/ { print $3 }')
+done < <(find "$OUT" -maxdepth 1 -type f \( -iname '*.exe' -o -iname '*.dll' \) | sort)
+
+if [ "$missing" -ne 0 ]; then
+  echo "A bundled binary depends on a DLL that is neither in the package nor a Windows system DLL" >&2
+  exit 1
 fi
 
 rm -f "$ROOT/dist/wayfinder-simulator-windows.zip"
