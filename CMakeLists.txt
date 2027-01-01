@@ -35,6 +35,7 @@ set(BIKE_CORE_SRC
     components/bike_core/src/bike_ride.c
     components/bike_core/src/bike_nav.c
     components/bike_core/src/bike_roads.c
+    components/bike_core/src/bike_vmap.c
     components/bike_core/src/bike_ble_proto.c
     components/bike_core/src/bike_ble_session.c
     components/bike_core/src/bike_tiles.c
@@ -60,6 +61,7 @@ add_executable(bike_tests
     components/bike_core/src/bike_gps.c
     components/bike_core/src/bike_ride.c
     components/bike_core/src/bike_nav.c
+    components/bike_core/src/bike_vmap.c
     components/bike_core/src/bike_ble_proto.c
     components/bike_core/src/bike_ble_session.c
     components/bike_core/src/bike_tiles.c
@@ -101,7 +103,7 @@ if(MINGW)
     # Keep the Windows drop free of libgcc, libstdc++ and winpthread DLLs.
     target_link_options(bike_sim PRIVATE -static-libgcc -static-libstdc++ -Wl,-Bstatic -lwinpthread -Wl,-Bdynamic)
 endif()
-target_compile_definitions(bike_sim PRIVATE LV_CONF_INCLUDE_SIMPLE)
+target_compile_definitions(bike_sim PRIVATE LV_CONF_INCLUDE_SIMPLE BIKE_SIM_DEMO=1)
 target_include_directories(lvgl PUBLIC ${CMAKE_CURRENT_SOURCE_DIR}/sim)
 
 enable_testing()

@@ -1,5 +1,8 @@
 #pragma once
 
+#include <stdbool.h>
+#include <stdint.h>
+
 #include "bike_app.h"
 #include "lvgl.h"
 
@@ -9,6 +12,8 @@ extern "C" {
 
 void bike_map_draw(lv_obj_t *canvas, int mw, int mh, bike_app_t *app, int zoom, bool heading_up);
 void bike_map_invalidate(void);
+uint32_t bike_map_last_draw_us(void);
+bool bike_map_heading_settling(void);
 
 #ifdef __cplusplus
 }

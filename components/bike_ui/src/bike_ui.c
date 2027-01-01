@@ -9,6 +9,10 @@
 
 #include "lvgl.h"
 
+#ifdef BIKE_SIM_DEMO
+#include "board_sim.h"
+#endif
+
 #include <math.h>
 #include <stdio.h>
 #include <stdlib.h>
@@ -41,6 +45,10 @@ static lv_obj_t *scr_nav;
 static lv_obj_t *scr_sens;
 static lv_obj_t *scr_set;
 static lv_obj_t *ride_menu;
+#ifdef BIKE_SIM_DEMO
+static lv_obj_t *demo_btn;
+static lv_obj_t *demo_lbl;
+#endif
 
 static lv_obj_t *gps_icon;
 static void *gps_icon_buf;
@@ -96,7 +104,7 @@ static bool swipe_tracking;
 static bool menu_open;
 static int g_ride_zoom = 15;
 static int g_nav_zoom = 14;
-static bool g_heading_up = false;
+static bool g_heading_up = true;
 static bike_screen_t shown_screen = BIKE_SCREEN_COUNT;
 static double last_map_lat, last_map_lon;
 static float last_map_course;
@@ -198,6 +206,17 @@ static void bind_input(lv_obj_t *scr)
     lv_obj_add_event_cb(scr, on_press, LV_EVENT_PRESSED, NULL);
     lv_obj_add_event_cb(scr, on_press, LV_EVENT_RELEASED, NULL);
 }
+
+#ifdef BIKE_SIM_DEMO
+static void btn_demo_cb(lv_event_t *e)
+{
+    (void)e;
+    if (g_app) {
+        bike_sim_demo_toggle(g_app);
+        bike_map_invalidate();
+    }
+}
+#endif
 
 static void btn_rec_cb(lv_event_t *e)
 {
@@ -706,6 +725,26 @@ static void build_ride(void)
     lbl_rec_state = make_label(scr_ride, &font_ui_12, COL_REC);
     lv_obj_align(lbl_rec_state, LV_ALIGN_TOP_MID, 52, 6);
 
+#ifdef BIKE_SIM_DEMO
+    demo_btn = lv_button_create(scr_ride);
+    lv_obj_set_size(demo_btn, 118, 20);
+    lv_obj_align_to(demo_btn, map_canvas, LV_ALIGN_TOP_LEFT, 8, 54);
+    lv_obj_set_style_bg_color(demo_btn, lv_color_hex(0x1B4E72), 0);
+    lv_obj_set_style_bg_opa(demo_btn, LV_OPA_90, 0);
+    lv_obj_set_style_radius(demo_btn, 12, 0);
+    lv_obj_set_style_border_width(demo_btn, 1, 0);
+    lv_obj_set_style_border_color(demo_btn, lv_color_hex(0xB7DDF2), 0);
+    lv_obj_set_style_border_opa(demo_btn, LV_OPA_60, 0);
+    lv_obj_set_style_shadow_width(demo_btn, 0, 0);
+    lv_obj_set_style_pad_all(demo_btn, 0, 0);
+    demo_lbl = lv_label_create(demo_btn);
+    lv_label_set_text(demo_lbl, "Demo: Aarhus-tur");
+    lv_obj_set_style_text_font(demo_lbl, &font_ui_12, 0);
+    lv_obj_set_style_text_color(demo_lbl, COL_FG, 0);
+    lv_obj_center(demo_lbl);
+    lv_obj_add_event_cb(demo_btn, btn_demo_cb, LV_EVENT_CLICKED, NULL);
+#endif
+
     build_ride_menu();
 }
 
@@ -864,10 +903,13 @@ static bool map_needs_redraw(bike_app_t *app, int zoom)
     if (fabs(app->fix.lat_deg - last_map_lat) > 0.00001 || fabs(app->fix.lon_deg - last_map_lon) > 0.00001) {
         return true;
     }
-    if (g_heading_up && fabsf(app->fix.course_deg - last_map_course) > 2.0f) {
+    if (bike_map_heading_settling()) {
         return true;
     }
-    if (!g_heading_up && fabsf(app->fix.course_deg - last_map_course) > 8.0f) {
+    if (g_heading_up && fabsf(app->fix.course_deg - last_map_course) > 0.6f) {
+        return true;
+    }
+    if (!g_heading_up && fabsf(app->fix.course_deg - last_map_course) > 2.0f) {
         return true;
     }
     return false;
@@ -901,7 +943,11 @@ void bike_ui_refresh(bike_app_t *app)
 
     snprintf(buf, sizeof(buf), "%02d:%02d", app->clock_h, app->clock_m);
     lv_label_set_text(lbl_clock, buf);
+#ifdef BIKE_SIM_DEMO
+    draw_gps_icon(gps_icon, app->fix.has_fix || !bike_sim_demo_playing());
+#else
     draw_gps_icon(gps_icon, app->fix.has_fix);
+#endif
 
     int pct = (int)app->battery_pct;
     if (pct < 0) {
@@ -987,4 +1033,9 @@ void bike_ui_refresh(bike_app_t *app)
     snprintf(buf, sizeof(buf), "%d%%", (int)app->battery_pct);
     lv_label_set_text(lbl_set_batt, buf);
     lv_label_set_text(lbl_set_map, g_heading_up ? "KURS" : "NORD");
+#ifdef BIKE_SIM_DEMO
+    if (demo_lbl) {
+        lv_label_set_text(demo_lbl, bike_sim_demo_playing() ? "Stop demo" : "Demo: Aarhus-tur");
+    }
+#endif
 }

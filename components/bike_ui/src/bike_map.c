@@ -5,12 +5,15 @@
 #include "bike_gpx.h"
 #include "bike_roads.h"
 #include "bike_tiles.h"
+#include "bike_vmap.h"
 
 #include "lvgl.h"
 
 #include <math.h>
 #include <stdlib.h>
 #include <string.h>
+#include <stdio.h>
+#include <time.h>
 
 #if LV_USE_LODEPNG
 #include "draw/lv_draw_buf.h"
@@ -38,6 +41,20 @@ static int g_cache_clock;
 static lv_draw_buf_t *g_db;
 static int g_mw;
 static int g_mh;
+static float g_anchor_x;
+static float g_anchor_y;
+static double g_clat;
+static double g_clon;
+static float g_mpp;
+static float g_coslat;
+static float g_shown_course;
+static float g_target_course;
+static bool g_have_course;
+static uint32_t g_draw_us;
+static uint8_t *g_vmap;
+static bool g_vmap_tried;
+#define VMAP_MAX (768 * 1024)
+#define VMAP_MAX_PTS 768
 
 static bool map_bufs_ready(void)
 {
@@ -243,22 +260,398 @@ static uint16_t sample_tile(int z, double wx, double wy, bool smooth)
     return rgb565((uint8_t)r, (uint8_t)g, (uint8_t)b);
 }
 
-static void world_to_screen(double wx, double wy, double cx, double cy, float course_deg, bool heading_up,
-                            int mw, int mh, double *sx, double *sy)
+static void local_to_screen(float dx, float dy, float course_deg, bool heading_up, int mw, int mh, float *sx,
+                            float *sy)
 {
-    double dx = wx - cx;
-    double dy = wy - cy;
     if (heading_up) {
         float rad = course_deg * (float)M_PI / 180.0f;
         float s = sinf(rad);
         float c = cosf(rad);
-        double rx = dx * c + dy * s;
-        double ry = -dx * s + dy * c;
+        float rx = dx * c + dy * s;
+        float ry = -dx * s + dy * c;
         dx = rx;
         dy = ry;
     }
-    *sx = dx + mw / 2.0;
-    *sy = dy + mh / 2.0;
+    *sx = dx + (g_anchor_x > 0.0f ? g_anchor_x : (float)mw * 0.5f);
+    *sy = dy + (g_anchor_y > 0.0f ? g_anchor_y : (float)mh * 0.5f);
+}
+
+/* Local metres around the rider. Accurate enough for one screen, and float-only
+ * so the ESP32-S3 FPU can project every road point without software doubles. */
+static void lonlat_to_local_px(double lat, double lon, float *dx, float *dy)
+{
+    *dx = (float)((lon - g_clon) * 111320.0 * (double)g_coslat) / g_mpp;
+    *dy = (float)(-(lat - g_clat) * 110540.0) / g_mpp;
+}
+
+uint32_t bike_map_last_draw_us(void)
+{
+    return g_draw_us;
+}
+
+bool bike_map_heading_settling(void)
+{
+    float delta = g_target_course - g_shown_course;
+    while (delta > 180.0f) {
+        delta -= 360.0f;
+    }
+    while (delta < -180.0f) {
+        delta += 360.0f;
+    }
+    return fabsf(delta) > 0.4f;
+}
+
+static float dist_to_seg(float px, float py, float x0, float y0, float x1, float y1);
+
+static float wrap_delta(float delta)
+{
+    while (delta > 180.0f) {
+        delta -= 360.0f;
+    }
+    while (delta < -180.0f) {
+        delta += 360.0f;
+    }
+    return delta;
+}
+
+static float smooth_course(float course, float speed_kmh)
+{
+    if (!g_have_course) {
+        g_shown_course = course;
+        g_target_course = course;
+        g_have_course = true;
+        return g_shown_course;
+    }
+    if (speed_kmh >= 2.0f) {
+        g_target_course = course;
+    }
+    g_shown_course = wrap_delta(g_shown_course + wrap_delta(g_target_course - g_shown_course) * 0.28f);
+    if (g_shown_course < 0.0f) {
+        g_shown_course += 360.0f;
+    }
+    return g_shown_course;
+}
+
+static bool vmap_ensure(void)
+{
+    if (bike_vmap_ready()) {
+        return true;
+    }
+    if (g_vmap_tried) {
+        return false;
+    }
+    g_vmap_tried = true;
+    g_vmap = malloc(VMAP_MAX);
+    if (g_vmap == NULL) {
+        return false;
+    }
+    size_t got = 0;
+    if (!bike_board_map_read(g_vmap, VMAP_MAX, &got) || !bike_vmap_load(g_vmap, got)) {
+        return false;
+    }
+    return true;
+}
+
+static bool feature_visible(const bike_vmap_feature_t *f, double lat, double lon, double dlat, double dlon)
+{
+    double min_lat = f->min_lat_e7 / 1e7;
+    double max_lat = f->max_lat_e7 / 1e7;
+    double min_lon = f->min_lon_e7 / 1e7;
+    double max_lon = f->max_lon_e7 / 1e7;
+    return !(max_lat < lat - dlat || min_lat > lat + dlat || max_lon < lon - dlon || min_lon > lon + dlon);
+}
+
+static int project_feature(const bike_vmap_feature_t *f, float course, bool heading_up, int mw, int mh, float *xs,
+                           float *ys)
+{
+    int n = f->count;
+    if (n > VMAP_MAX_PTS) {
+        n = VMAP_MAX_PTS;
+    }
+    for (int i = 0; i < n; i++) {
+        double lat, lon;
+        float dx, dy;
+        bike_vmap_point(f, (uint16_t)i, &lat, &lon);
+        lonlat_to_local_px(lat, lon, &dx, &dy);
+        local_to_screen(dx, dy, course, heading_up, mw, mh, &xs[i], &ys[i]);
+    }
+    return n;
+}
+
+static void fill_poly(const float *xs, const float *ys, int n, uint8_t r, uint8_t g, uint8_t b)
+{
+    if (n < 3) {
+        return;
+    }
+    float miny = ys[0], maxy = ys[0];
+    for (int i = 1; i < n; i++) {
+        if (ys[i] < miny) {
+            miny = ys[i];
+        }
+        if (ys[i] > maxy) {
+            maxy = ys[i];
+        }
+    }
+    int y0 = (int)floorf(miny);
+    int y1 = (int)ceilf(maxy);
+    if (y0 < 0) {
+        y0 = 0;
+    }
+    if (y1 >= g_mh) {
+        y1 = g_mh - 1;
+    }
+    for (int y = y0; y <= y1; y++) {
+        float hits[48];
+        int nh = 0;
+        float scan = (float)y + 0.5f;
+        for (int i = 0; i < n; i++) {
+            int j = (i + 1) % n;
+            float y_a = ys[i];
+            float y_b = ys[j];
+            if ((y_a <= scan && y_b > scan) || (y_b <= scan && y_a > scan)) {
+                float t = (scan - y_a) / (y_b - y_a);
+                if (nh < 48) {
+                    hits[nh++] = xs[i] + t * (xs[j] - xs[i]);
+                }
+            }
+        }
+        for (int a = 1; a < nh; a++) {
+            float key = hits[a];
+            int b = a - 1;
+            while (b >= 0 && hits[b] > key) {
+                hits[b + 1] = hits[b];
+                b--;
+            }
+            hits[b + 1] = key;
+        }
+        for (int a = 0; a + 1 < nh; a += 2) {
+            int x0 = (int)ceilf(hits[a]);
+            int x1 = (int)floorf(hits[a + 1]);
+            if (x0 < 0) {
+                x0 = 0;
+            }
+            if (x1 >= g_mw) {
+                x1 = g_mw - 1;
+            }
+            for (int x = x0; x <= x1; x++) {
+                put_565(x, y, rgb565(r, g, b));
+            }
+        }
+    }
+}
+
+static float dist2_to_seg(float px, float py, float x0, float y0, float x1, float y1)
+{
+    float dx = x1 - x0;
+    float dy = y1 - y0;
+    float len2 = dx * dx + dy * dy;
+    float t = 0.0f;
+    if (len2 > 0.0001f) {
+        t = ((px - x0) * dx + (py - y0) * dy) / len2;
+        if (t < 0.0f) {
+            t = 0.0f;
+        } else if (t > 1.0f) {
+            t = 1.0f;
+        }
+    }
+    float qx = x0 + dx * t - px;
+    float qy = y0 + dy * t - py;
+    return qx * qx + qy * qy;
+}
+
+static void stroke_polyline(const float *xs, const float *ys, int n, float width, uint8_t r, uint8_t g, uint8_t b)
+{
+    float radius = width * 0.5f;
+    float outer = radius + 0.65f;
+    float inner = radius - 0.35f;
+    if (inner < 0.15f) {
+        inner = 0.15f;
+    }
+    float outer2 = outer * outer;
+    float inner2 = inner * inner;
+    float pad = outer + 0.6f;
+    for (int i = 1; i < n; i++) {
+        int x0 = (int)floorf(fminf(xs[i - 1], xs[i]) - pad);
+        int x1 = (int)ceilf(fmaxf(xs[i - 1], xs[i]) + pad);
+        int y0 = (int)floorf(fminf(ys[i - 1], ys[i]) - pad);
+        int y1 = (int)ceilf(fmaxf(ys[i - 1], ys[i]) + pad);
+        if (x1 < 0 || y1 < 0 || x0 >= g_mw || y0 >= g_mh) {
+            continue;
+        }
+        if (x0 < 0) {
+            x0 = 0;
+        }
+        if (y0 < 0) {
+            y0 = 0;
+        }
+        if (x1 >= g_mw) {
+            x1 = g_mw - 1;
+        }
+        if (y1 >= g_mh) {
+            y1 = g_mh - 1;
+        }
+        for (int y = y0; y <= y1; y++) {
+            for (int x = x0; x <= x1; x++) {
+                float d2 = dist2_to_seg((float)x + 0.5f, (float)y + 0.5f, xs[i - 1], ys[i - 1], xs[i], ys[i]);
+                if (d2 >= outer2) {
+                    continue;
+                }
+                if (d2 <= inner2) {
+                    put_565(x, y, rgb565(r, g, b));
+                    continue;
+                }
+                float cover = (outer - sqrtf(d2)) / (outer - inner);
+                if (cover > 1.0f) {
+                    cover = 1.0f;
+                }
+                blend_rgb(x, y, r, g, b, (uint8_t)(cover * 255.0f));
+            }
+        }
+    }
+}
+
+static void road_style(uint8_t cls, int zoom, float *width, uint8_t *r, uint8_t *g, uint8_t *b, bool *casing)
+{
+    *casing = cls >= 4;
+    if (cls >= 6) {
+        *width = zoom >= 15 ? 3.3f : 2.5f;
+        *r = 176;
+        *g = 192;
+        *b = 208;
+    } else if (cls == 5) {
+        *width = zoom >= 15 ? 2.7f : 2.1f;
+        *r = 132;
+        *g = 152;
+        *b = 172;
+    } else if (cls == 4) {
+        *width = zoom >= 15 ? 2.1f : 1.6f;
+        *r = 78;
+        *g = 98;
+        *b = 120;
+    } else if (cls == 3) {
+        *width = zoom >= 15 ? 1.45f : 1.1f;
+        *r = 58;
+        *g = 76;
+        *b = 98;
+    } else if (cls == 2) {
+        *width = 1.15f;
+        *r = 34;
+        *g = 68;
+        *b = 56;
+    } else {
+        *width = 0.95f;
+        *r = 38;
+        *g = 54;
+        *b = 72;
+    }
+}
+
+static void draw_vector_map(double lat, double lon, double cx, double cy, int zoom, float course, bool heading_up,
+                            int mw, int mh)
+{
+    double mpp = 156543.03392 * cos(lat * M_PI / 180.0) / (double)(1 << zoom);
+    double radius_m = hypot(mw, mh) * mpp;
+    double dlat = radius_m / 110540.0;
+    double dlon = radius_m / (111320.0 * cos(lat * M_PI / 180.0) + 1.0);
+    float xs[VMAP_MAX_PTS];
+    float ys[VMAP_MAX_PTS];
+    uint32_t count = bike_vmap_count();
+    static uint16_t visible[2048];
+    int nvis = 0;
+
+    /* One scan of the file. Later passes only touch features near the rider. */
+    for (uint32_t i = 0; i < count && nvis < 2048; i++) {
+        bike_vmap_feature_t f;
+        if (!bike_vmap_feature(i, &f) || !feature_visible(&f, lat, lon, dlat, dlon)) {
+            continue;
+        }
+        if (f.kind == BIKE_VMAP_ROAD) {
+            if (zoom < 15 && f.cls == 1) {
+                continue;
+            }
+            if (zoom < 14 && f.cls <= 3) {
+                continue;
+            }
+        }
+        visible[nvis++] = (uint16_t)i;
+    }
+
+    for (int pass = 0; pass < 4; pass++) {
+        uint8_t want = pass == 0 ? BIKE_VMAP_GRASS : pass == 1 ? BIKE_VMAP_FOREST : pass == 2 ? BIKE_VMAP_PARK : BIKE_VMAP_WATER;
+        uint8_t r = 20, g = 46, b = 34;
+        if (want == BIKE_VMAP_FOREST) {
+            r = 16;
+            g = 42;
+            b = 30;
+        } else if (want == BIKE_VMAP_PARK) {
+            r = 22;
+            g = 52;
+            b = 36;
+        } else if (want == BIKE_VMAP_WATER) {
+            r = 18;
+            g = 64;
+            b = 104;
+        }
+        for (int v = 0; v < nvis; v++) {
+            bike_vmap_feature_t f;
+            if (!bike_vmap_feature(visible[v], &f) || f.kind != want) {
+                continue;
+            }
+            int n = project_feature(&f, course, heading_up, mw, mh, xs, ys);
+            fill_poly(xs, ys, n, r, g, b);
+        }
+    }
+
+    for (int casing_pass = 1; casing_pass >= 0; casing_pass--) {
+        for (uint8_t cls = 1; cls <= 6; cls++) {
+            for (int v = 0; v < nvis; v++) {
+                bike_vmap_feature_t f;
+                if (!bike_vmap_feature(visible[v], &f) || f.kind != BIKE_VMAP_ROAD || f.cls != cls) {
+                    continue;
+                }
+                float width;
+                uint8_t r, g, b;
+                bool casing;
+                road_style(cls, zoom, &width, &r, &g, &b, &casing);
+                if (casing_pass && !casing) {
+                    continue;
+                }
+                int n = project_feature(&f, course, heading_up, mw, mh, xs, ys);
+                if (casing_pass) {
+                    stroke_polyline(xs, ys, n, width + 1.4f, 8, 12, 22);
+                } else {
+                    stroke_polyline(xs, ys, n, width, r, g, b);
+                }
+            }
+        }
+    }
+}
+
+static void draw_compass(float course, bool heading_up, int mw, int mh)
+{
+    float north = heading_up ? -course : 0.0f;
+    float rad = north * (float)M_PI / 180.0f;
+    float cx = (float)mw - 20.0f;
+    float cy = (float)mh - 20.0f;
+    for (int y = (int)cy - 13; y <= (int)cy + 13; y++) {
+        for (int x = (int)cx - 13; x <= (int)cx + 13; x++) {
+            float d = hypotf((float)x + 0.5f - cx, (float)y + 0.5f - cy);
+            if (d <= 12.0f) {
+                blend_rgb(x, y, 10, 16, 28, d > 10.6f ? 230 : 190);
+            }
+        }
+    }
+    float nx = cx + sinf(rad) * 8.0f;
+    float ny = cy - cosf(rad) * 8.0f;
+    float sx = cx - sinf(rad) * 6.0f;
+    float sy = cy + cosf(rad) * 6.0f;
+    float left_x = cx + sinf(rad + 2.5f) * 4.2f;
+    float left_y = cy - cosf(rad + 2.5f) * 4.2f;
+    float right_x = cx + sinf(rad - 2.5f) * 4.2f;
+    float right_y = cy - cosf(rad - 2.5f) * 4.2f;
+    stroke_polyline((float[]){sx, nx}, (float[]){sy, ny}, 2, 2.0f, 244, 247, 251);
+    stroke_polyline((float[]){nx, left_x}, (float[]){ny, left_y}, 2, 1.6f, 232, 92, 92);
+    stroke_polyline((float[]){nx, right_x}, (float[]){ny, right_y}, 2, 1.6f, 232, 92, 92);
 }
 
 static float dist_to_seg(float px, float py, float x0, float y0, float x1, float y1)
@@ -293,11 +686,9 @@ static void stroke_route(bike_app_t *app, double cx, double cy, int zoom, float 
         n = BIKE_GPX_MAX_POINTS;
     }
     for (size_t i = 0; i < n; i++) {
-        double wx, wy, x, y;
-        bike_lonlat_to_world_px(app->route.points[i].lon_deg, app->route.points[i].lat_deg, zoom, &wx, &wy);
-        world_to_screen(wx, wy, cx, cy, course, heading_up, mw, mh, &x, &y);
-        sx[i] = (float)x;
-        sy[i] = (float)y;
+        float dx, dy;
+        lonlat_to_local_px(app->route.points[i].lat_deg, app->route.points[i].lon_deg, &dx, &dy);
+        local_to_screen(dx, dy, course, heading_up, mw, mh, &sx[i], &sy[i]);
     }
 
     float *best = g_route_best;
@@ -489,9 +880,19 @@ static void draw_labels(lv_obj_t *canvas, bike_app_t *app, double cx, double cy,
     static const int nudge_y[] = {0, -18, 18, -32, 32};
 
     for (int i = 0; i < n && placed < max_labels; i++) {
-        double wx, wy, sx, sy;
-        bike_lonlat_to_world_px(lons[i], lats[i], zoom, &wx, &wy);
-        world_to_screen(wx, wy, cx, cy, course, heading_up, mw, mh, &sx, &sy);
+        bool duplicate = false;
+        for (int p = 0; p < placed; p++) {
+            if (strcmp(draw_names[p], names[i]) == 0) {
+                duplicate = true;
+                break;
+            }
+        }
+        if (duplicate) {
+            continue;
+        }
+        float dx, dy, sx, sy;
+        lonlat_to_local_px(lats[i], lons[i], &dx, &dy);
+        local_to_screen(dx, dy, course, heading_up, mw, mh, &sx, &sy);
         if (sx < 18 || sy < 52 || sx > mw - 18 || sy > mh - 14) {
             continue;
         }
@@ -501,8 +902,8 @@ static void draw_labels(lv_obj_t *canvas, bike_app_t *app, double cx, double cy,
             continue;
         }
         /* Sit the name beside the rider instead of under the arrow. */
-        if (hypot(sx - mw / 2.0, sy - mh / 2.0) < 36.0) {
-            sx += (sx <= mw / 2.0) ? -(size.x * 0.45 + 16.0) : (size.x * 0.45 + 16.0);
+        if (hypot(sx - g_anchor_x, sy - g_anchor_y) < 36.0) {
+            sx += (sx <= g_anchor_x) ? -(size.x * 0.45 + 16.0) : (size.x * 0.45 + 16.0);
         }
         bool placed_here = false;
         for (int ntry = 0; ntry < 5 && !placed_here; ntry++) {
@@ -520,8 +921,8 @@ static void draw_labels(lv_obj_t *canvas, bike_app_t *app, double cx, double cy,
             if (ty + size.y > mh - 8) {
                 ty = mh - 8 - size.y;
             }
-            bool hits_rider = tx < mw / 2 + 18 && tx + size.x > mw / 2 - 18 && ty < mh / 2 + 18 &&
-                              ty + size.y > mh / 2 - 18;
+            bool hits_rider = tx < g_anchor_x + 18 && tx + size.x > g_anchor_x - 18 && ty < g_anchor_y + 18 &&
+                              ty + size.y > g_anchor_y - 18;
             if (hits_rider || label_hits_route(tx, ty, size.x, size.y)) {
                 continue;
             }
@@ -563,54 +964,73 @@ static void draw_labels(lv_obj_t *canvas, bike_app_t *app, double cx, double cy,
 
 void bike_map_draw(lv_obj_t *canvas, int mw, int mh, bike_app_t *app, int zoom, bool heading_up)
 {
+    struct timespec t0, t1;
+    clock_gettime(CLOCK_MONOTONIC, &t0);
     if (canvas == NULL || app == NULL || !map_bufs_ready()) {
         return;
     }
     lv_canvas_fill_bg(canvas, lv_color_hex(0x0B1220), LV_OPA_COVER);
     canvas_bind(canvas, mw, mh);
+    g_anchor_x = mw * 0.5f;
+    g_anchor_y = mh * 0.68f;
 
     double lat = app->fix.has_fix ? app->fix.lat_deg : 56.1572;
     double lon = app->fix.has_fix ? app->fix.lon_deg : 10.2107;
     double cx, cy;
     bike_lonlat_to_world_px(lon, lat, zoom, &cx, &cy);
-    float course = app->fix.course_deg;
-    if (app->fix.speed_kmh < 3.0f) {
-        heading_up = false;
-    }
+    g_clat = lat;
+    g_clon = lon;
+    g_coslat = (float)cos(lat * M_PI / 180.0);
+    g_mpp = (float)(156543.03392 * (double)g_coslat / (double)(1 << zoom));
+    float course = smooth_course(app->fix.course_deg, app->fix.speed_kmh);
 
-    int reach = (mw > mh ? mw : mh) / 2 + BIKE_TILE_SIZE;
-    int tx0 = (int)floor((cx - reach) / BIKE_TILE_SIZE);
-    int ty0 = (int)floor((cy - reach) / BIKE_TILE_SIZE);
-    int tx1 = (int)floor((cx + reach) / BIKE_TILE_SIZE);
-    int ty1 = (int)floor((cy + reach) / BIKE_TILE_SIZE);
-    for (int ty = ty0; ty <= ty1; ty++) {
-        for (int tx = tx0; tx <= tx1; tx++) {
-            cache_load(zoom, tx, ty);
-        }
-    }
-
-    bool smooth = true;
-    for (int y = 0; y < mh; y++) {
-        for (int x = 0; x < mw; x++) {
-            double dx = x + 0.5 - mw / 2.0;
-            double dy = y + 0.5 - mh / 2.0;
-            double wx, wy;
-            if (heading_up) {
-                float rad = course * (float)M_PI / 180.0f;
-                float s = sinf(rad);
-                float c = cosf(rad);
-                wx = cx + dx * c - dy * s;
-                wy = cy + dx * s + dy * c;
-            } else {
-                wx = cx + dx;
-                wy = cy + dy;
+    struct timespec t_map0, t_map1, t_route1;
+    clock_gettime(CLOCK_MONOTONIC, &t_map0);
+    if (vmap_ensure()) {
+        draw_vector_map(lat, lon, cx, cy, zoom, course, heading_up, mw, mh);
+    } else {
+        int reach = (mw > mh ? mw : mh) / 2 + BIKE_TILE_SIZE;
+        int tx0 = (int)floor((cx - reach) / BIKE_TILE_SIZE);
+        int ty0 = (int)floor((cy - reach) / BIKE_TILE_SIZE);
+        int tx1 = (int)floor((cx + reach) / BIKE_TILE_SIZE);
+        int ty1 = (int)floor((cy + reach) / BIKE_TILE_SIZE);
+        for (int ty = ty0; ty <= ty1; ty++) {
+            for (int tx = tx0; tx <= tx1; tx++) {
+                cache_load(zoom, tx, ty);
             }
-            put_565(x, y, sample_tile(zoom, wx, wy, smooth));
+        }
+        for (int y = 0; y < mh; y++) {
+            for (int x = 0; x < mw; x++) {
+                double dx = x + 0.5 - g_anchor_x;
+                double dy = y + 0.5 - g_anchor_y;
+                double wx, wy;
+                if (heading_up) {
+                    float rad = course * (float)M_PI / 180.0f;
+                    float s = sinf(rad);
+                    float c = cosf(rad);
+                    wx = cx + dx * c - dy * s;
+                    wy = cy + dx * s + dy * c;
+                } else {
+                    wx = cx + dx;
+                    wy = cy + dy;
+                }
+                put_565(x, y, sample_tile(zoom, wx, wy, true));
+            }
         }
     }
 
+    clock_gettime(CLOCK_MONOTONIC, &t_map1);
     stroke_route(app, cx, cy, zoom, course, heading_up, mw, mh);
+    clock_gettime(CLOCK_MONOTONIC, &t_route1);
     draw_labels(canvas, app, cx, cy, zoom, course, heading_up, mw, mh);
-    draw_rider(mw / 2, mh / 2, course, heading_up);
+    draw_rider((int)g_anchor_x, (int)g_anchor_y, course, heading_up);
+    draw_compass(course, heading_up, mw, mh);
     lv_obj_invalidate(canvas);
+    clock_gettime(CLOCK_MONOTONIC, &t1);
+    g_draw_us = (uint32_t)((t1.tv_sec - t0.tv_sec) * 1000000 + (t1.tv_nsec - t0.tv_nsec) / 1000);
+    if (getenv("BIKE_MAP_BENCH") != NULL) {
+        uint32_t map_us = (uint32_t)((t_map1.tv_sec - t_map0.tv_sec) * 1000000 + (t_map1.tv_nsec - t_map0.tv_nsec) / 1000);
+        uint32_t route_us = (uint32_t)((t_route1.tv_sec - t_map1.tv_sec) * 1000000 + (t_route1.tv_nsec - t_map1.tv_nsec) / 1000);
+        fprintf(stderr, "map_draw_us %u vector_us %u route_us %u\n", g_draw_us, map_us, route_us);
+    }
 }

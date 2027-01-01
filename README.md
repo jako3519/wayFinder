@@ -11,7 +11,7 @@ Skærmbilleder fra simulatoren:
 ## Hvad der virker
 
 - Simulator 240×320 med mus som touch, piletaster eller A/D til skærmskift, og GPX-afspilning. På Windows kan den hentes som zip og startes med `start-simulator.bat`.
-- Offlinekort fra `tiles/{z}/{x}/{y}.png`. Aarhus-fliser ligger i repoet og er tegnet i en mørk, anti-aliaset stil fra OSM-data. Gadenavne tegnes opret på enheden, så kortet kan stå nord-op eller kurs-op.
+- Offlinekort fra `data/aarhus.vmap`, en kompakt vektorfil med veje, vand og parker. Enheden tegner kortet selv, så linjerne forbliver skarpe når kortet drejer med kørselsretningen. Gadenavne tegnes opret. Indstillinger skifter mellem kurs-op og nord-op. Rasterfliser bruges kun hvis vektorfilen mangler. Filen er 326 KB for Aarhus. Simulatoren tegner et kortbillede på cirka 2 ms. På ESP32-S3 med 8 MB PSRAM er skønnet 20–30 billeder i sekundet, fordi stregerne tegnes med flydende tal og kortfilen ligger i PSRAM.
 - Turn-by-turn: næste sving, afstand til sving, gadenavn når `roads.txt` ligger klar, resterende distance, ETA og “uden for rute” ved mere end 45 m.
 - Optagelse til GPX med start, pause, stop og lap. Filen kan uploades til Garmin Connect eller Strava.
 - Simulatoren viser falske puls-, kadence- og effektsensorer.
@@ -44,7 +44,7 @@ cd wayFinder
 2. Pak zip-filen ud.
 3. Dobbeltklik på `start-simulator.bat`.
 
-Mappen indeholder `bike_sim.exe`, `SDL2.dll`, `tiles`, `data/aarhus.gpx` og `data/roads.txt`. Et vindue på 240×320 åbner, og Aarhus-turen afspilles. Samme zip ligger som artifact `wayfinder-simulator-windows` på pull requests, indtil den faste release findes på `main`.
+Mappen indeholder `bike_sim.exe`, `SDL2.dll`, `tiles`, `data/aarhus.gpx`, `data/roads.txt` og `data/aarhus.vmap`. Et vindue på 240×320 åbner uden at afspille turen. Tryk på `Demo: Aarhus-tur` for at starte, genstarte eller stoppe Aarhus-ruten med de falske sensorer. Samme zip ligger som artifact `wayfinder-simulator-windows` på pull requests, indtil den faste release findes på `main`.
 
 ### WSL
 
@@ -157,7 +157,7 @@ docker run --rm -v "$PWD:/project" -w /project/firmware --device /dev/ttyUSB0 es
 
 På Windows bruges den port, enheden får i Enhedshåndtering. ESP-IDF skal være installeret, eller byg i WSL/Docker.
 
-Læg `tiles`, `roads.txt` og gerne `aarhus.gpx` på microSD. `roads.txt` giver gadenavnet på svingbanneret. BLE vækkes med PWR-tasten. I Android-appen slås TCP fra, før du forbinder til `Wayfinder`.
+Læg `aarhus.vmap`, `roads.txt` og gerne `aarhus.gpx` på microSD. `tiles` er kun reserve, hvis vektorfilen mangler. `roads.txt` giver gadenavnet på svingbanneret. BLE vækkes med PWR-tasten. I Android-appen slås TCP fra, før du forbinder til `Wayfinder`.
 
 Protokollen står i [docs/ble-protocol.md](docs/ble-protocol.md).
 

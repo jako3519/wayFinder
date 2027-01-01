@@ -186,6 +186,17 @@ bool bike_board_roads_read(uint8_t *buf, size_t buf_len, size_t *got)
     return *got > 0;
 }
 
+bool bike_board_map_read(uint8_t *buf, size_t buf_len, size_t *got)
+{
+    FILE *f = fopen("/sdcard/aarhus.vmap", "rb");
+    if (f == NULL) {
+        return false;
+    }
+    *got = fread(buf, 1, buf_len, f);
+    fclose(f);
+    return *got > 12;
+}
+
 bool bike_board_tile_read(int z, int x, int y, uint8_t *buf, size_t buf_len, size_t *got)
 {
     char path[96];

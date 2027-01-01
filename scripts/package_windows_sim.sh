@@ -18,6 +18,7 @@ cp "$EXE" "$OUT/bike_sim.exe"
 cp "$ROOT/packaging/windows/start-simulator.bat" "$OUT/start-simulator.bat"
 cp "$ROOT/data/aarhus.gpx" "$OUT/data/aarhus.gpx"
 cp "$ROOT/data/roads.txt" "$OUT/data/roads.txt"
+cp "$ROOT/data/aarhus.vmap" "$OUT/data/aarhus.vmap"
 cp -R "$ROOT/tiles" "$OUT/tiles"
 
 # SDL2 stays a DLL. The MinGW runtime is linked statically.

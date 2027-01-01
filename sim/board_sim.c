@@ -3,6 +3,8 @@
 #include "bike_board.h"
 #include "bike_gps.h"
 #include "bike_gpx.h"
+#include "bike_nav.h"
+#include "bike_ride.h"
 
 #include <SDL.h>
 #include <stdio.h>
@@ -38,6 +40,9 @@ static bike_gpx_point_t g_play_pts[BIKE_GPX_MAX_POINTS];
 static bike_gps_gpx_src_t g_play;
 static char g_file_buf[512 * 1024];
 static bool g_play_ready;
+static bool g_autoplay;
+static bool g_route_armed;
+static bool g_demo_playing;
 
 static uint32_t g_start_ticks;
 static FILE *g_ride_fp;
@@ -72,6 +77,11 @@ void bike_sim_configure(const char *gpx_path, const char *tiles_dir, const char 
     if (tcp_port > 0) {
         g_tcp_port = tcp_port;
     }
+}
+
+void bike_sim_set_autoplay(bool autoplay)
+{
+    g_autoplay = autoplay;
 }
 
 static void set_nonblock(sock_t s)
@@ -189,6 +199,9 @@ void bike_board_clock(int *hour, int *minute, int *second)
 
 bool bike_board_load_route(bike_gpx_track_t *track)
 {
+    if (!g_route_armed) {
+        return false;
+    }
     return bike_gpx_load_file(g_gpx_path, track, g_file_buf, sizeof(g_file_buf));
 }
 
@@ -202,6 +215,18 @@ bool bike_board_roads_read(uint8_t *buf, size_t buf_len, size_t *got)
     fclose(f);
     *got = n;
     return n > 0;
+}
+
+bool bike_board_map_read(uint8_t *buf, size_t buf_len, size_t *got)
+{
+    FILE *f = fopen("data/aarhus.vmap", "rb");
+    if (f == NULL) {
+        return false;
+    }
+    size_t n = fread(buf, 1, buf_len, f);
+    fclose(f);
+    *got = n;
+    return n > 12;
 }
 
 bool bike_board_tile_read(int z, int x, int y, uint8_t *buf, size_t buf_len, size_t *got)
@@ -395,6 +420,49 @@ void bike_sim_request_quit(void)
     g_quit = true;
 }
 
+bool bike_sim_demo_playing(void)
+{
+    return g_demo_playing;
+}
+
+void bike_sim_demo_toggle(bike_app_t *app)
+{
+    if (app == NULL) {
+        return;
+    }
+    if (g_demo_playing) {
+        g_demo_playing = false;
+        g_play_ready = false;
+        app->fix.speed_kmh = 0;
+        app->ride.speed_kmh = 0;
+        printf("Demo stopped\n");
+        return;
+    }
+
+    strncpy(g_gpx_path, "data/aarhus.gpx", sizeof(g_gpx_path) - 1);
+    g_gpx_path[sizeof(g_gpx_path) - 1] = '\0';
+    bike_gpx_track_init(&g_play_track, g_play_pts, BIKE_GPX_MAX_POINTS);
+    if (!bike_gpx_load_file(g_gpx_path, &g_play_track, g_file_buf, sizeof(g_file_buf))) {
+        fprintf(stderr, "Demo could not load %s\n", g_gpx_path);
+        return;
+    }
+    bike_gps_gpx_init(&g_play, &g_play_track, 8.0);
+    bike_gps_gpx_start(&g_play, bike_board_millis());
+    g_play_ready = true;
+    g_demo_playing = true;
+    g_route_armed = true;
+
+    bike_gpx_track_init(&app->route, app->route_pts, BIKE_GPX_MAX_POINTS);
+    if (bike_board_load_route(&app->route)) {
+        bike_nav_set_route(&app->nav, &app->route);
+        bike_nav_start(&app->nav);
+    }
+    memset(&app->fix, 0, sizeof(app->fix));
+    bike_ride_start(&app->ride, bike_board_millis());
+    app->screen = BIKE_SCREEN_RIDE;
+    printf("Demo: Aarhus-tur at 8.0x (%zu points)\n", g_play_track.count);
+}
+
 void bike_sim_seek_seconds(double seconds)
 {
     if (!g_play_ready || seconds <= 0) {
@@ -410,14 +478,22 @@ void bike_sim_seek_seconds(double seconds)
 void bike_sim_board_start(void)
 {
     g_start_ticks = SDL_GetTicks();
-    bike_gpx_track_init(&g_play_track, g_play_pts, BIKE_GPX_MAX_POINTS);
-    g_play_ready = bike_gpx_load_file(g_gpx_path, &g_play_track, g_file_buf, sizeof(g_file_buf));
-    if (g_play_ready) {
-        bike_gps_gpx_init(&g_play, &g_play_track, g_speed);
-        bike_gps_gpx_start(&g_play, 0);
-        printf("GPX playback %s at %.1fx (%zu points)\n", g_gpx_path, g_speed, g_play_track.count);
+    g_play_ready = false;
+    g_demo_playing = false;
+    g_route_armed = g_autoplay;
+    if (g_autoplay) {
+        bike_gpx_track_init(&g_play_track, g_play_pts, BIKE_GPX_MAX_POINTS);
+        g_play_ready = bike_gpx_load_file(g_gpx_path, &g_play_track, g_file_buf, sizeof(g_file_buf));
+        if (g_play_ready) {
+            bike_gps_gpx_init(&g_play, &g_play_track, g_speed);
+            bike_gps_gpx_start(&g_play, 0);
+            g_demo_playing = true;
+            printf("GPX playback %s at %.1fx (%zu points)\n", g_gpx_path, g_speed, g_play_track.count);
+        } else {
+            fprintf(stderr, "Could not load GPX %s\n", g_gpx_path);
+        }
     } else {
-        fprintf(stderr, "Could not load GPX %s\n", g_gpx_path);
+        printf("Simulator idle. Press Demo: Aarhus-tur to start the route.\n");
     }
     tcp_start();
 }

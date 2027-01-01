@@ -12,6 +12,7 @@ idf_component_register(
         "${APP_DIR}/bike_core/src/bike_ride.c"
         "${APP_DIR}/bike_core/src/bike_nav.c"
         "${APP_DIR}/bike_core/src/bike_roads.c"
+        "${APP_DIR}/bike_core/src/bike_vmap.c"
         "${APP_DIR}/bike_core/src/bike_ble_proto.c"
         "${APP_DIR}/bike_core/src/bike_ble_session.c"
         "${APP_DIR}/bike_core/src/bike_tiles.c"

@@ -61,10 +61,12 @@ int main(int argc, char **argv)
     bool headless = false;
     int frames = 0;
     double seek_s = -1.0;
+    bool autoplay = false;
 
     for (int i = 1; i < argc; i++) {
         if (strcmp(argv[i], "--gpx") == 0 && i + 1 < argc) {
             gpx = argv[++i];
+            autoplay = true;
         } else if (strcmp(argv[i], "--speed") == 0 && i + 1 < argc) {
             speed = atof(argv[++i]);
         } else if (strcmp(argv[i], "--tiles") == 0 && i + 1 < argc) {
@@ -93,6 +95,7 @@ int main(int argc, char **argv)
 
     setvbuf(stdout, NULL, _IOLBF, 0);
     bike_sim_configure(gpx, tiles, rides, speed, tcp_port);
+    bike_sim_set_autoplay(autoplay);
 
     lv_init();
 #if LV_USE_LODEPNG

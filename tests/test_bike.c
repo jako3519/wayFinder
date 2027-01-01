@@ -8,6 +8,7 @@
 #include "bike_ride.h"
 #include "bike_sensors.h"
 #include "bike_tiles.h"
+#include "bike_vmap.h"
 
 #include <math.h>
 #include <stdio.h>
@@ -245,6 +246,39 @@ static void test_sensors_tiles(void)
     CHECK(pos.px >= 0 && pos.px < 256);
 }
 
+static void test_vmap(void)
+{
+    FILE *f = fopen("data/aarhus.vmap", "rb");
+    CHECK(f != NULL);
+    if (f == NULL) {
+        return;
+    }
+    fseek(f, 0, SEEK_END);
+    long n = ftell(f);
+    fseek(f, 0, SEEK_SET);
+    CHECK(n > 12 && n < 768 * 1024);
+    uint8_t *buf = malloc((size_t)n);
+    CHECK(buf != NULL);
+    if (buf == NULL) {
+        fclose(f);
+        return;
+    }
+    CHECK(fread(buf, 1, (size_t)n, f) == (size_t)n);
+    fclose(f);
+    CHECK(bike_vmap_load(buf, (size_t)n));
+    CHECK(bike_vmap_count() > 1000);
+    bike_vmap_feature_t first, last;
+    CHECK(bike_vmap_feature(0, &first));
+    CHECK(bike_vmap_feature(bike_vmap_count() - 1, &last));
+    CHECK(first.count >= 2);
+    CHECK(last.count >= 2);
+    double lat, lon;
+    bike_vmap_point(&last, 0, &lat, &lon);
+    CHECK(lat > 56.0 && lat < 56.3);
+    CHECK(lon > 10.0 && lon < 10.4);
+    free(buf);
+}
+
 int main(int argc, char **argv)
 {
     const char *gpx = (argc > 1) ? argv[1] : "data/aarhus.gpx";
@@ -254,6 +288,7 @@ int main(int argc, char **argv)
     test_ride_and_nav(gpx);
     test_ble();
     test_sensors_tiles();
+    test_vmap();
     if (g_fails) {
         fprintf(stderr, "%d checks failed\n", g_fails);
         return 1;
