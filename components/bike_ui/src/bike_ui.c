@@ -6,6 +6,7 @@
 #include "bike_geo.h"
 #include "bike_map.h"
 #include "bike_roads.h"
+#include "bike_theme.h"
 #include "bike_tiles.h"
 
 #include "lvgl.h"
@@ -19,25 +20,12 @@
 #include <stdlib.h>
 #include <string.h>
 
-#define COL_BG lv_color_hex(0x07090D)
-#define COL_BG2 lv_color_hex(0x10151C)
-#define COL_CARD lv_color_hex(0x161C26)
-#define COL_CARD2 lv_color_hex(0x1C2430)
-#define COL_FG lv_color_hex(0xF5F7FA)
-#define COL_MUTED lv_color_hex(0x8B95A3)
-#define COL_OK lv_color_hex(0x7DDC97)
-#define COL_BAD lv_color_hex(0xFF6B6B)
-#define COL_HR lv_color_hex(0xFF8B8E)
-#define COL_ACCENT lv_color_hex(0x8FCBFF)
-#define COL_REC lv_color_hex(0xFF4D57)
-#define COL_GHOST lv_color_hex(0x6E7886)
-
-#define MAP_RIDE_W 224
-#define MAP_NAV_W 224
-#define MAP_NAV_H 214
-#define GPS_PX 16
-#define BANNER_ICON 30
-#define BANNER_H 54
+#define MAP_RIDE_W BIKE_MAP_RIDE_W
+#define MAP_NAV_W BIKE_MAP_NAV_W
+#define MAP_NAV_H BIKE_MAP_NAV_H
+#define GPS_PX BIKE_GPS_PX
+#define BANNER_ICON BIKE_BANNER_ICON
+#define BANNER_H BIKE_BANNER_H
 
 static bike_app_t *g_app;
 static lv_obj_t *scr_ride;
@@ -397,7 +385,7 @@ static lv_obj_t *make_btn(lv_obj_t *parent, const char *txt, lv_event_cb_t cb)
     lv_obj_t *b = lv_button_create(parent);
     lv_obj_set_style_bg_color(b, COL_CARD2, 0);
     lv_obj_set_style_bg_opa(b, LV_OPA_80, 0);
-    lv_obj_set_style_radius(b, 16, 0);
+    lv_obj_set_style_radius(b, BIKE_BTN_RADIUS, 0);
     lv_obj_set_style_border_width(b, 0, 0);
     lv_obj_set_style_shadow_width(b, 0, 0);
     lv_obj_t *l = lv_label_create(b);
@@ -621,7 +609,7 @@ static void draw_wifi_icon(lv_obj_t *canvas, uint8_t bars)
     static const float radii[3] = {2.55f, 4.55f, 6.55f};
     const float a0 = -2.28f;
     const float a1 = -0.86f;
-    lv_color_t ink = bars > 0 ? lv_color_hex(0x9BB0C2) : lv_color_hex(0x6E7886);
+    lv_color_t ink = bars > 0 ? lv_color_hex(BIKE_HEX_WIFI) : lv_color_hex(BIKE_HEX_GHOST);
     lv_canvas_fill_bg(canvas, ink, LV_OPA_TRANSP);
     lv_color32_t c32 = lv_color_to_32(ink, LV_OPA_COVER);
 
@@ -711,11 +699,11 @@ static lv_obj_t *make_banner(lv_obj_t *parent, lv_obj_t **icon, void **icon_buf,
                              int y)
 {
     lv_obj_t *b = lv_obj_create(parent);
-    lv_obj_set_size(b, 216, BANNER_H);
+    lv_obj_set_size(b, BIKE_BANNER_W, BANNER_H);
     lv_obj_align(b, LV_ALIGN_TOP_MID, 0, y);
-    lv_obj_set_style_bg_color(b, lv_color_hex(0x16344C), 0);
+    lv_obj_set_style_bg_color(b, lv_color_hex(BIKE_HEX_BANNER), 0);
     lv_obj_set_style_bg_opa(b, LV_OPA_80, 0);
-    lv_obj_set_style_radius(b, 18, 0);
+    lv_obj_set_style_radius(b, BIKE_BANNER_RADIUS, 0);
     lv_obj_set_style_border_width(b, 0, 0);
     lv_obj_set_style_pad_all(b, 0, 0);
     lv_obj_set_style_clip_corner(b, true, 0);
@@ -726,14 +714,14 @@ static lv_obj_t *make_banner(lv_obj_t *parent, lv_obj_t **icon, void **icon_buf,
     lv_obj_align(*icon, LV_ALIGN_LEFT_MID, 8, 0);
     draw_turn_icon(*icon, BIKE_TURN_NONE);
 
-    *dist = make_label(b, &font_ui_18, COL_FG);
+    *dist = make_label(b, BIKE_FONT_BANNER, COL_FG);
     lv_label_set_text(*dist, "INGEN RUTE");
     lv_label_set_long_mode(*dist, LV_LABEL_LONG_CLIP);
     lv_obj_set_width(*dist, 164);
     lv_obj_set_height(*dist, 22);
     lv_obj_align(*dist, LV_ALIGN_TOP_LEFT, 44, 6);
 
-    *street = make_label(b, &font_ui_12, lv_color_hex(0xD5E8F5));
+    *street = make_label(b, BIKE_FONT_CAPTION, lv_color_hex(BIKE_HEX_BANNER_STREET));
     lv_label_set_text(*street, "");
     lv_label_set_long_mode(*street, LV_LABEL_LONG_DOT);
     lv_obj_set_width(*street, 164);
@@ -798,7 +786,7 @@ static void build_picker(lv_obj_t *parent)
     field_picker = lv_obj_create(parent);
     lv_obj_set_size(field_picker, 240, 320);
     lv_obj_align(field_picker, LV_ALIGN_CENTER, 0, 0);
-    lv_obj_set_style_bg_color(field_picker, lv_color_hex(0x07090D), 0);
+    lv_obj_set_style_bg_color(field_picker, COL_BG, 0);
     lv_obj_set_style_bg_opa(field_picker, LV_OPA_90, 0);
     lv_obj_set_style_border_width(field_picker, 0, 0);
     lv_obj_set_style_pad_all(field_picker, 10, 0);
@@ -913,9 +901,9 @@ static void build_ride_menu(void)
     ride_menu = lv_obj_create(scr_ride);
     lv_obj_set_size(ride_menu, 240, 156);
     lv_obj_set_pos(ride_menu, 0, 164);
-    lv_obj_set_style_bg_color(ride_menu, lv_color_hex(0x141A24), 0);
+    lv_obj_set_style_bg_color(ride_menu, lv_color_hex(BIKE_HEX_MENU), 0);
     lv_obj_set_style_bg_opa(ride_menu, LV_OPA_COVER, 0);
-    lv_obj_set_style_radius(ride_menu, 22, 0);
+    lv_obj_set_style_radius(ride_menu, BIKE_MENU_RADIUS, 0);
     lv_obj_set_style_border_width(ride_menu, 0, 0);
     lv_obj_set_style_pad_all(ride_menu, 0, 0);
     lv_obj_clear_flag(ride_menu, LV_OBJ_FLAG_SCROLLABLE);
@@ -947,7 +935,7 @@ static void build_ride_menu(void)
 
 static void style_map(lv_obj_t *canvas)
 {
-    lv_obj_set_style_radius(canvas, 18, 0);
+    lv_obj_set_style_radius(canvas, BIKE_MAP_RADIUS, 0);
     lv_obj_set_style_clip_corner(canvas, true, 0);
     lv_obj_set_style_border_width(canvas, 0, 0);
 }
@@ -982,7 +970,7 @@ static void build_ride(void)
         slot_box[i] = lv_obj_create(metrics);
         lv_obj_set_style_bg_color(slot_box[i], COL_CARD, 0);
         lv_obj_set_style_bg_opa(slot_box[i], LV_OPA_80, 0);
-        lv_obj_set_style_radius(slot_box[i], 14, 0);
+        lv_obj_set_style_radius(slot_box[i], BIKE_CARD_RADIUS, 0);
         lv_obj_set_style_border_width(slot_box[i], 0, 0);
         lv_obj_set_style_pad_all(slot_box[i], 0, 0);
         lv_obj_clear_flag(slot_box[i], LV_OBJ_FLAG_SCROLLABLE);

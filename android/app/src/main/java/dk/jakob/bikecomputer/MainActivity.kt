@@ -211,7 +211,6 @@ private fun RouteTab(state: UiState, vm: BikeViewModel) {
     }
 }
 
-@Composable
 private val fieldNames = listOf(
     "Fart", "Puls", "Effekt", "Kadence", "Distance", "Tid",
     "Snit", "Højde", "Ur", "Lap", "Sving", "Rest",
