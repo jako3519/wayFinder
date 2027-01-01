@@ -4,7 +4,7 @@ The phone talks to the bike computer with the same framed messages over BLE or, 
 
 ## GATT
 
-Device name: `Vejviser`
+Device name: `Wayfinder`
 
 | Role | UUID | Properties |
 | --- | --- | --- |

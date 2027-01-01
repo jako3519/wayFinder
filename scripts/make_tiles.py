@@ -28,7 +28,7 @@ from pathlib import Path
 
 from PIL import Image, ImageDraw
 
-USER_AGENT = "Vejviser/1.0 (offline OSM renderer; not a tile scraper)"
+USER_AGENT = "Wayfinder/1.0 (offline OSM renderer; not a tile scraper)"
 TILE = 256
 
 PRESETS = {

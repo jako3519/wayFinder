@@ -28,7 +28,7 @@ bool bike_record_start(bike_record_t *rec, uint32_t unix_s)
     rec->started_unix = unix_s;
     strncpy(rec->path, name, sizeof(rec->path) - 1);
     write_str("<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n"
-              "<gpx version=\"1.1\" creator=\"Vejviser\" "
+              "<gpx version=\"1.1\" creator=\"Wayfinder\" "
               "xmlns=\"http://www.topografix.com/GPX/1/1\" "
               "xmlns:gpxtpx=\"http://www.garmin.com/xmlschemas/TrackPointExtension/v1\">\n"
               "  <trk><name>Ride</name><trkseg>\n");

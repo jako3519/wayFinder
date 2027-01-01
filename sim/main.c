@@ -92,7 +92,7 @@ int main(int argc, char **argv)
     lv_lodepng_init();
 #endif
     lv_display_t *disp = lv_sdl_window_create(240, 320);
-    lv_sdl_window_set_title(disp, "Vejviser 240x320");
+    lv_sdl_window_set_title(disp, "Wayfinder 240x320");
     lv_sdl_mouse_create();
 
     bike_sim_board_start();
