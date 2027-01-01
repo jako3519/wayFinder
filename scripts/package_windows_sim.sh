@@ -29,6 +29,14 @@ fi
 test -f "$SDL_DLL"
 cp "$SDL_DLL" "$OUT/SDL2.dll"
 
+# MSYS2's SDL2.dll is sdl2-compat and loads SDL3.dll at runtime.
+SDL3_DLL="$(dirname "$SDL_DLL")/SDL3.dll"
+if [ ! -f "$SDL3_DLL" ]; then
+  SDL3_DLL="/mingw64/bin/SDL3.dll"
+fi
+test -f "$SDL3_DLL"
+cp "$SDL3_DLL" "$OUT/SDL3.dll"
+
 echo "Runtime DLLs required by bike_sim.exe:"
 objdump -p "$OUT/bike_sim.exe" | awk '/DLL Name:/ { print $3 }'
 if objdump -p "$OUT/bike_sim.exe" | grep -Eiq 'libgcc_s|libstdc\+\+'; then
@@ -53,6 +61,7 @@ fi
 )
 test -f "$OUT/bike_sim.exe"
 test -f "$OUT/SDL2.dll"
+test -f "$OUT/SDL3.dll"
 test -f "$OUT/start-simulator.bat"
 test -f "$OUT/data/aarhus.gpx"
 test -f "$OUT/data/aarhus.vmap"
