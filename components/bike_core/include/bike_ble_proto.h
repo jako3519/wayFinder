@@ -42,6 +42,7 @@ typedef enum {
     BIKE_MSG_CTRL         = 0x20,
     BIKE_MSG_CTRL_ACK     = 0x21,
     BIKE_MSG_SETTINGS     = 0x22,
+    BIKE_MSG_FIELDS       = 0x23,
     BIKE_MSG_STATUS       = 0x30,
 } bike_ble_msg_type_t;
 

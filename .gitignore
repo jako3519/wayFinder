@@ -26,6 +26,7 @@ data/osm/*.osm
 
 # Recorded rides from the simulator
 rides/
+wayfinder.cfg
 
 # Android
 android/.gradle/

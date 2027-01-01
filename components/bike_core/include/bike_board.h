@@ -58,6 +58,10 @@ bool bike_board_link_is_awake(void);
 bool bike_board_link_poll_rx(uint8_t *buf, size_t buf_len, size_t *got);
 bool bike_board_link_send(const uint8_t *data, size_t len);
 
+/* Small UI/config blob. Simulator writes wayfinder.cfg. Device uses NVS. */
+bool bike_board_config_load(uint8_t *buf, size_t buf_len, size_t *got);
+bool bike_board_config_save(const uint8_t *buf, size_t len);
+
 #ifdef __cplusplus
 }
 #endif

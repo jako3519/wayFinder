@@ -4,6 +4,7 @@
 #include <stdint.h>
 
 #include "bike_ble_session.h"
+#include "bike_fields.h"
 #include "bike_gps.h"
 #include "bike_gpx.h"
 #include "bike_nav.h"
@@ -24,7 +25,7 @@ typedef enum {
     BIKE_SCREEN_COUNT
 } bike_screen_t;
 
-typedef struct {
+typedef struct bike_app {
     bike_gps_fix_t fix;
     bike_ride_t ride;
     bike_nav_t nav;
@@ -49,7 +50,10 @@ typedef struct {
     uint32_t last_ui_ms;
     uint32_t last_ride_notify_ms;
     uint32_t last_rec_ms;
+    bike_ui_config_t ui;
 } bike_app_t;
+
+/* bike_app_t is declared above; bike_fields.h only forward-declares it. */
 
 void bike_app_init(bike_app_t *app);
 void bike_app_tick(bike_app_t *app);

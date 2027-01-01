@@ -1,5 +1,6 @@
 #include "bike_ble_proto.h"
 #include "bike_ble_session.h"
+#include "bike_fields.h"
 #include "bike_geo.h"
 #include "bike_gps.h"
 #include "bike_gpx.h"
@@ -225,6 +226,38 @@ static void test_ble(void)
     n = bike_ble_encode(&sync, raw, sizeof(raw));
     bike_ble_session_rx(&s, raw, n, 40, &route);
     CHECK(s.request_sync_ride);
+
+    bike_ble_frame_t fields;
+    bike_ble_frame_init(&fields, BIKE_MSG_FIELDS, 5, 0);
+    fields.payload[0] = 4;
+    fields.payload[1] = BIKE_FIELD_SPEED;
+    fields.payload[2] = BIKE_FIELD_DISTANCE;
+    fields.payload[3] = BIKE_FIELD_TIME;
+    fields.payload[4] = BIKE_FIELD_HR;
+    fields.payload[5] = BIKE_FIELD_POWER;
+    fields.payload[6] = BIKE_FIELD_CADENCE;
+    fields.length = 7;
+    n = bike_ble_encode(&fields, raw, sizeof(raw));
+    bike_ble_session_rx(&s, raw, n, 50, &route);
+    CHECK(s.request_fields);
+    CHECK(s.fields_layout == 4);
+    CHECK(s.fields_slot[1] == BIKE_FIELD_DISTANCE);
+}
+
+static void test_fields(void)
+{
+    bike_ui_config_t cfg, back;
+    bike_ui_config_defaults(&cfg);
+    CHECK(bike_ui_config_valid(&cfg));
+    CHECK(cfg.layout == 6);
+    CHECK(cfg.slot[0] == BIKE_FIELD_SPEED);
+    uint8_t packed[BIKE_UI_CONFIG_BYTES];
+    CHECK(bike_ui_config_pack(&cfg, packed, sizeof(packed)) == BIKE_UI_CONFIG_BYTES);
+    CHECK(bike_ui_config_unpack(&back, packed, sizeof(packed)));
+    CHECK(back.layout == 6);
+    CHECK(back.slot[5] == BIKE_FIELD_TIME);
+    packed[3] = 3;
+    CHECK(!bike_ui_config_unpack(&back, packed, sizeof(packed)));
 }
 
 static void test_sensors_tiles(void)
@@ -287,6 +320,7 @@ int main(int argc, char **argv)
     test_gpx(gpx);
     test_ride_and_nav(gpx);
     test_ble();
+    test_fields();
     test_sensors_tiles();
     test_vmap();
     if (g_fails) {

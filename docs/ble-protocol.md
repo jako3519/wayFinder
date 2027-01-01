@@ -53,6 +53,7 @@ Little-endian. CRC16-CCITT, init `0xFFFF`, poly `0x1021`, over header and payloa
 | `0x20` | Control | Phone → device | `u8 command` |
 | `0x21` | Control ACK | Device → phone | `u8 command`, `u8 status` |
 | `0x22` | Settings | Phone → device | `u8 key`, `u8 value` |
+| `0x23` | Data fields | Phone → device | `u8 layout` (`2`, `4` or `6`), then 6 slot ids |
 
 CRC32 is the zlib/ISO polynomial, init and final xor `0xFFFFFFFF`.
 
@@ -87,6 +88,10 @@ ACK status: `0` OK, `1` bad frame, `2` bad offset, `3` CRC, `4` too large, `5` p
 | 10 | Lap |
 
 Settings keys: `1` backlight percent, `2` autopause `0/1`.
+
+### Data fields (`0x23`)
+
+Slot ids: `0` speed, `1` heart rate, `2` power, `3` cadence, `4` distance, `5` ride time, `6` average speed, `7` elevation gain, `8` clock, `9` lap time, `10` next-turn distance, `11` remaining route. The device stores the layout in NVS, or in `wayfinder.cfg` in the simulator.
 
 ## Compact route
 

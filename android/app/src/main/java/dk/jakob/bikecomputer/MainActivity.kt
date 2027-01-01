@@ -97,7 +97,7 @@ private fun BikeScreen(vm: BikeViewModel) {
                 1 -> RideTab(state, vm)
                 2 -> PlanTab(state, vm)
                 3 -> RouteTab(state, vm)
-                else -> SettingsTab(state.settings, vm::updateSettings)
+                else -> SettingsTab(state.settings, vm::updateSettings, state.connected, vm::sendFields)
             }
         }
     }
@@ -212,16 +212,46 @@ private fun RouteTab(state: UiState, vm: BikeViewModel) {
 }
 
 @Composable
-private fun SettingsTab(settings: AppSettings, onSave: (AppSettings) -> Unit) {
+private val fieldNames = listOf(
+    "Fart", "Puls", "Effekt", "Kadence", "Distance", "Tid",
+    "Snit", "Højde", "Ur", "Lap", "Sving", "Rest",
+)
+
+@Composable
+private fun SettingsTab(
+    settings: AppSettings,
+    onSave: (AppSettings) -> Unit,
+    connected: Boolean,
+    onSendFields: (Int, IntArray) -> Unit,
+) {
     var llmUrl by remember(settings.llmBaseUrl) { mutableStateOf(settings.llmBaseUrl) }
     var llmKey by remember(settings.llmApiKey) { mutableStateOf(settings.llmApiKey) }
     var model by remember(settings.llmModel) { mutableStateOf(settings.llmModel) }
     var engine by remember(settings.routingEngine) { mutableStateOf(settings.routingEngine) }
     var routeKey by remember(settings.routingApiKey) { mutableStateOf(settings.routingApiKey) }
+    var layout by remember { mutableIntStateOf(6) }
+    var slots by remember { mutableStateOf(intArrayOf(0, 1, 2, 3, 4, 5)) }
     Column(
         Modifier.padding(16.dp).verticalScroll(rememberScrollState()),
         verticalArrangement = Arrangement.spacedBy(8.dp),
     ) {
+        Text("Datafelter på cykelcomputeren")
+        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            listOf(2, 4, 6).forEach { n ->
+                Button(onClick = { layout = n }) { Text(if (layout == n) "[$n]" else "$n") }
+            }
+        }
+        slots.forEachIndexed { index, value ->
+            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                Text("Felt ${index + 1}", modifier = Modifier.weight(1f))
+                Button(onClick = {
+                    val next = slots.copyOf()
+                    next[index] = (value + 1) % fieldNames.size
+                    slots = next
+                }) { Text(fieldNames[value]) }
+            }
+        }
+        Button(onClick = { onSendFields(layout, slots) }, enabled = connected) { Text("Send datafelter") }
         Text("Nøgler gemmes kun på telefonen.")
         OutlinedTextField(llmUrl, { llmUrl = it }, label = { Text("LLM base URL") }, modifier = Modifier.fillMaxWidth())
         OutlinedTextField(llmKey, { llmKey = it }, label = { Text("LLM API-nøgle") }, modifier = Modifier.fillMaxWidth())

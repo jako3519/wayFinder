@@ -1,6 +1,7 @@
 #include "bike_app.h"
 
 #include "bike_board.h"
+#include "bike_fields.h"
 #include "bike_roads.h"
 
 #include <stdio.h>
@@ -115,6 +116,15 @@ void bike_app_init(bike_app_t *app)
     app->date_mo = 6;
     app->date_d = 15;
     bike_power_activity(&app->power, bike_board_millis());
+    {
+        uint8_t cfg_buf[BIKE_UI_CONFIG_BYTES];
+        size_t cfg_got = 0;
+        bike_ui_config_defaults(&app->ui);
+        if (bike_board_config_load(cfg_buf, sizeof(cfg_buf), &cfg_got)) {
+            bike_ui_config_unpack(&app->ui, cfg_buf, cfg_got);
+        }
+        app->ui.heading_up = app->ui.heading_up ? 1 : 0;
+    }
 
     if (bike_board_load_route(&app->route)) {
         bike_nav_set_route(&app->nav, &app->route);
@@ -155,7 +165,10 @@ void bike_app_toggle_record(bike_app_t *app)
         }
     } else {
         bike_record_stop(&app->rec);
-        bike_ride_stop(&app->ride);
+        /* Keep ride distance and time running after a recording is saved. */
+        if (!app->ride.active) {
+            bike_ride_start(&app->ride, now);
+        }
     }
 }
 
@@ -175,6 +188,7 @@ void bike_app_lap(bike_app_t *app)
 {
     bike_power_activity(&app->power, bike_board_millis());
     bike_record_lap(&app->rec);
+    bike_ride_lap(&app->ride, bike_board_millis());
 }
 
 void bike_app_tick(bike_app_t *app)
@@ -281,6 +295,19 @@ void bike_app_tick(bike_app_t *app)
     }
     if (app->ble.settings.backlight > 0) {
         app->power.backlight = app->ble.settings.backlight;
+    }
+    if (app->ble.request_fields) {
+        bike_ui_config_t next = app->ui;
+        next.layout = app->ble.fields_layout;
+        memcpy(next.slot, app->ble.fields_slot, BIKE_FIELD_SLOTS);
+        if (bike_ui_config_valid(&next)) {
+            app->ui = next;
+            uint8_t packed[BIKE_UI_CONFIG_BYTES];
+            if (bike_ui_config_pack(&app->ui, packed, sizeof(packed)) == BIKE_UI_CONFIG_BYTES) {
+                bike_board_config_save(packed, BIKE_UI_CONFIG_BYTES);
+            }
+        }
+        app->ble.request_fields = false;
     }
 
     bike_ble_session_tick(&app->ble, now);

@@ -4,6 +4,7 @@
 #include "bike_ui.h"
 
 #include "lvgl.h"
+#include "drivers/sdl/lv_sdl_window.h"
 
 #define SDL_MAIN_HANDLED
 #include <SDL.h>
@@ -20,7 +21,7 @@ extern void bike_sim_board_start(void);
 static void usage(const char *argv0)
 {
     printf("Usage: %s [--gpx PATH] [--speed FACTOR] [--tiles DIR] [--rides DIR]\n"
-           "          [--tcp-port PORT] [--seek SEC] [--headless] [--screenshot-dir DIR] [--frames N]\n",
+           "          [--tcp-port PORT] [--seek SEC] [--scale N] [--headless] [--screenshot-dir DIR] [--frames N]\n",
            argv0);
 }
 
@@ -63,6 +64,8 @@ int main(int argc, char **argv)
     int frames = 0;
     double seek_s = -1.0;
     bool autoplay = false;
+    int scale = 3;
+    bool scale_set = false;
 
     for (int i = 1; i < argc; i++) {
         if (strcmp(argv[i], "--gpx") == 0 && i + 1 < argc) {
@@ -82,6 +85,9 @@ int main(int argc, char **argv)
             shot_dir = argv[++i];
         } else if (strcmp(argv[i], "--seek") == 0 && i + 1 < argc) {
             seek_s = atof(argv[++i]);
+        } else if (strcmp(argv[i], "--scale") == 0 && i + 1 < argc) {
+            scale = atoi(argv[++i]);
+            scale_set = true;
         } else if (strcmp(argv[i], "--frames") == 0 && i + 1 < argc) {
             frames = atoi(argv[++i]);
         } else if (strcmp(argv[i], "--help") == 0) {
@@ -91,6 +97,7 @@ int main(int argc, char **argv)
     }
 
     SDL_SetMainReady();
+    SDL_SetHint(SDL_HINT_RENDER_SCALE_QUALITY, "0");
     if (headless) {
         SDL_SetHint(SDL_HINT_VIDEODRIVER, "dummy");
     }
@@ -106,6 +113,24 @@ int main(int argc, char **argv)
     lv_display_t *disp = lv_sdl_window_create(240, 320);
     lv_sdl_window_set_title(disp, "Wayfinder 240x320");
     lv_sdl_mouse_create();
+    if (!headless) {
+        if (scale < 1) {
+            scale = 1;
+        }
+        if (!scale_set) {
+            SDL_Rect bounds;
+            if (SDL_GetDisplayUsableBounds(0, &bounds) == 0) {
+                int fit = (bounds.h - 48) / 320;
+                if (fit < 1) {
+                    fit = 1;
+                }
+                if (scale > fit) {
+                    scale = fit;
+                }
+            }
+        }
+        lv_sdl_window_set_zoom(disp, (float)scale);
+    }
 
     bike_sim_board_start();
     if (seek_s >= 0.0) {
@@ -181,13 +206,22 @@ int main(int argc, char **argv)
             bike_ui_refresh(&app);
             lv_timer_handler();
             save_ppm_from_screen(path);
+            bike_ui_set_fields_page(true);
             shot_stage = 5;
+        } else if (shot_dir && shot_stage == 5 && lv_tick_get() - start > 3600) {
+            char path[256];
+            snprintf(path, sizeof(path), "%s/fields.ppm", shot_dir);
+            bike_ui_refresh(&app);
+            lv_timer_handler();
+            save_ppm_from_screen(path);
+            bike_ui_set_fields_page(false);
+            shot_stage = 6;
             if (headless) {
                 break;
             }
         }
 
-        if (frames > 0 && (shot_dir == NULL || shot_stage >= 5)) {
+        if (frames > 0 && (shot_dir == NULL || shot_stage >= 6)) {
             frames--;
             if (frames == 0) {
                 break;

@@ -1,0 +1,207 @@
+#include "bike_fields.h"
+
+#include "bike_app.h"
+#include "bike_ride.h"
+
+#include <stdio.h>
+#include <string.h>
+
+static const uint8_t k_default_slots[BIKE_FIELD_SLOTS] = {
+    BIKE_FIELD_SPEED, BIKE_FIELD_HR, BIKE_FIELD_POWER, BIKE_FIELD_CADENCE, BIKE_FIELD_DISTANCE, BIKE_FIELD_TIME,
+};
+
+void bike_ui_config_defaults(bike_ui_config_t *cfg)
+{
+    memset(cfg, 0, sizeof(*cfg));
+    cfg->layout = 6;
+    memcpy(cfg->slot, k_default_slots, sizeof(k_default_slots));
+    cfg->heading_up = 1;
+}
+
+bool bike_ui_config_valid(const bike_ui_config_t *cfg)
+{
+    if (cfg == NULL) {
+        return false;
+    }
+    if (cfg->layout != 2 && cfg->layout != 4 && cfg->layout != 6) {
+        return false;
+    }
+    for (int i = 0; i < BIKE_FIELD_SLOTS; i++) {
+        if (cfg->slot[i] >= BIKE_FIELD_COUNT) {
+            return false;
+        }
+    }
+    return true;
+}
+
+void bike_ui_config_set_layout(bike_ui_config_t *cfg, uint8_t layout)
+{
+    if (layout != 2 && layout != 4 && layout != 6) {
+        return;
+    }
+    cfg->layout = layout;
+}
+
+const char *bike_field_caption(uint8_t id)
+{
+    switch (id) {
+    case BIKE_FIELD_SPEED:
+        return "FART";
+    case BIKE_FIELD_HR:
+        return "PULS";
+    case BIKE_FIELD_POWER:
+        return "EFFEKT";
+    case BIKE_FIELD_CADENCE:
+        return "KADENCE";
+    case BIKE_FIELD_DISTANCE:
+        return "DISTANCE";
+    case BIKE_FIELD_TIME:
+        return "TID";
+    case BIKE_FIELD_AVG_SPEED:
+        return "SNIT";
+    case BIKE_FIELD_ELEV:
+        return "HØJDE";
+    case BIKE_FIELD_CLOCK:
+        return "UR";
+    case BIKE_FIELD_LAP_TIME:
+        return "LAP";
+    case BIKE_FIELD_TURN_DIST:
+        return "SVING";
+    case BIKE_FIELD_REMAINING:
+        return "REST";
+    default:
+        return "";
+    }
+}
+
+static void fmt_hms(char *buf, size_t n, uint32_t s)
+{
+    snprintf(buf, n, "%lu:%02lu:%02lu", (unsigned long)(s / 3600), (unsigned long)((s / 60) % 60),
+             (unsigned long)(s % 60));
+}
+
+void bike_field_format(uint8_t id, const bike_app_t *app, uint32_t now_ms, char *value, size_t value_n, char *unit,
+                       size_t unit_n)
+{
+    if (value_n) {
+        value[0] = '\0';
+    }
+    if (unit_n) {
+        unit[0] = '\0';
+    }
+    if (app == NULL || value_n == 0) {
+        return;
+    }
+
+    switch (id) {
+    case BIKE_FIELD_SPEED: {
+        float spd = app->ride.speed_kmh;
+        if (spd < 0.3f && app->fix.has_fix) {
+            spd = app->fix.speed_kmh;
+        }
+        snprintf(value, value_n, "%.1f", spd);
+        snprintf(unit, unit_n, "km/t");
+        break;
+    }
+    case BIKE_FIELD_HR:
+        if (app->sensors.hr_present) {
+            snprintf(value, value_n, "%u", app->sensors.heart_rate);
+        } else {
+            snprintf(value, value_n, "--");
+        }
+        snprintf(unit, unit_n, "bpm");
+        break;
+    case BIKE_FIELD_POWER:
+        if (app->sensors.power_present) {
+            snprintf(value, value_n, "%u", app->sensors.power_w);
+        } else {
+            snprintf(value, value_n, "--");
+        }
+        snprintf(unit, unit_n, "W");
+        break;
+    case BIKE_FIELD_CADENCE:
+        if (app->sensors.csc_present) {
+            snprintf(value, value_n, "%u", app->sensors.cadence_rpm);
+        } else {
+            snprintf(value, value_n, "--");
+        }
+        snprintf(unit, unit_n, "rpm");
+        break;
+    case BIKE_FIELD_DISTANCE:
+        snprintf(value, value_n, "%.2f", app->ride.distance_m / 1000.0);
+        snprintf(unit, unit_n, "km");
+        break;
+    case BIKE_FIELD_TIME:
+        fmt_hms(value, value_n, bike_ride_elapsed_s(&app->ride, now_ms));
+        break;
+    case BIKE_FIELD_AVG_SPEED: {
+        float avg = bike_ride_avg_kmh(&app->ride, now_ms);
+        snprintf(value, value_n, "%.1f", avg);
+        snprintf(unit, unit_n, "km/t");
+        break;
+    }
+    case BIKE_FIELD_ELEV:
+        snprintf(value, value_n, "%.0f", app->ride.elev_gain_m);
+        snprintf(unit, unit_n, "m");
+        break;
+    case BIKE_FIELD_CLOCK:
+        snprintf(value, value_n, "%02d:%02d", app->clock_h, app->clock_m);
+        break;
+    case BIKE_FIELD_LAP_TIME:
+        fmt_hms(value, value_n, bike_ride_lap_s(&app->ride, now_ms));
+        break;
+    case BIKE_FIELD_TURN_DIST:
+        if (app->route.count < 2) {
+            snprintf(value, value_n, "--");
+        } else if (app->nav.next_turn_m >= 1000.0) {
+            snprintf(value, value_n, "%.1f", app->nav.next_turn_m / 1000.0);
+            snprintf(unit, unit_n, "km");
+        } else {
+            snprintf(value, value_n, "%.0f", app->nav.next_turn_m);
+            snprintf(unit, unit_n, "m");
+        }
+        break;
+    case BIKE_FIELD_REMAINING:
+        snprintf(value, value_n, "%.2f", app->nav.remaining_m / 1000.0);
+        snprintf(unit, unit_n, "km");
+        break;
+    default:
+        snprintf(value, value_n, "--");
+        break;
+    }
+}
+
+size_t bike_ui_config_pack(const bike_ui_config_t *cfg, uint8_t *out, size_t out_n)
+{
+    if (cfg == NULL || out == NULL || out_n < BIKE_UI_CONFIG_BYTES) {
+        return 0;
+    }
+    memset(out, 0, BIKE_UI_CONFIG_BYTES);
+    out[0] = 'W';
+    out[1] = 'F';
+    out[2] = 1;
+    out[3] = cfg->layout;
+    memcpy(out + 4, cfg->slot, BIKE_FIELD_SLOTS);
+    out[10] = cfg->heading_up ? 1 : 0;
+    return BIKE_UI_CONFIG_BYTES;
+}
+
+bool bike_ui_config_unpack(bike_ui_config_t *cfg, const uint8_t *in, size_t in_n)
+{
+    bike_ui_config_t tmp;
+    if (cfg == NULL || in == NULL || in_n < 11) {
+        return false;
+    }
+    bike_ui_config_defaults(&tmp);
+    if (in[0] != 'W' || in[1] != 'F' || in[2] != 1) {
+        return false;
+    }
+    tmp.layout = in[3];
+    memcpy(tmp.slot, in + 4, BIKE_FIELD_SLOTS);
+    tmp.heading_up = in[10] ? 1 : 0;
+    if (!bike_ui_config_valid(&tmp)) {
+        return false;
+    }
+    *cfg = tmp;
+    return true;
+}

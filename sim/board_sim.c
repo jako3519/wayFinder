@@ -338,6 +338,28 @@ void bike_board_set_backlight(uint8_t percent)
     (void)percent;
 }
 
+bool bike_board_config_load(uint8_t *buf, size_t buf_len, size_t *got)
+{
+    FILE *f = fopen("wayfinder.cfg", "rb");
+    if (f == NULL) {
+        return false;
+    }
+    *got = fread(buf, 1, buf_len, f);
+    fclose(f);
+    return *got > 0;
+}
+
+bool bike_board_config_save(const uint8_t *buf, size_t len)
+{
+    FILE *f = fopen("wayfinder.cfg", "wb");
+    if (f == NULL) {
+        return false;
+    }
+    bool ok = fwrite(buf, 1, len, f) == len;
+    fclose(f);
+    return ok;
+}
+
 void bike_board_sensors_poll(bike_sensor_sample_t *out)
 {
     uint32_t t = bike_board_millis() / 1000;
@@ -460,6 +482,13 @@ void bike_sim_demo_toggle(bike_app_t *app)
     }
     memset(&app->fix, 0, sizeof(app->fix));
     bike_ride_start(&app->ride, bike_board_millis());
+    if (app->rec.state == BIKE_REC_IDLE) {
+        bike_app_toggle_record(app);
+        /* toggle_record restarts the ride clock; keep demo stats running either way. */
+        if (!app->ride.active) {
+            bike_ride_start(&app->ride, bike_board_millis());
+        }
+    }
     app->screen = BIKE_SCREEN_RIDE;
     printf("Demo: Aarhus-tur at 8.0x (%zu points)\n", g_play_track.count);
 }

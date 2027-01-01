@@ -23,6 +23,7 @@ object BikeProtocol {
     const val CTRL = 0x20
     const val CTRL_ACK = 0x21
     const val SETTINGS = 0x22
+    const val FIELDS = 0x23
 
     const val CTRL_START_NAV = 1
     const val CTRL_STOP_NAV = 2

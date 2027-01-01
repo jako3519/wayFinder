@@ -22,9 +22,9 @@
 
 #define TILE_CACHE 9
 #define TILE_PNG_MAX (128 * 1024)
-#define COL_LAND_R 11
-#define COL_LAND_G 18
-#define COL_LAND_B 32
+#define COL_LAND_R 28
+#define COL_LAND_G 42
+#define COL_LAND_B 58
 
 typedef struct {
     int z;
@@ -512,37 +512,37 @@ static void stroke_polyline(const float *xs, const float *ys, int n, float width
 
 static void road_style(uint8_t cls, int zoom, float *width, uint8_t *r, uint8_t *g, uint8_t *b, bool *casing)
 {
-    *casing = cls >= 4;
+    *casing = cls >= 3;
     if (cls >= 6) {
-        *width = zoom >= 15 ? 3.3f : 2.5f;
-        *r = 176;
-        *g = 192;
-        *b = 208;
+        *width = zoom >= 15 ? 4.4f : 3.4f;
+        *r = 232;
+        *g = 238;
+        *b = 244;
     } else if (cls == 5) {
-        *width = zoom >= 15 ? 2.7f : 2.1f;
-        *r = 132;
-        *g = 152;
-        *b = 172;
+        *width = zoom >= 15 ? 3.6f : 2.8f;
+        *r = 198;
+        *g = 212;
+        *b = 226;
     } else if (cls == 4) {
-        *width = zoom >= 15 ? 2.1f : 1.6f;
-        *r = 78;
-        *g = 98;
-        *b = 120;
+        *width = zoom >= 15 ? 2.8f : 2.2f;
+        *r = 156;
+        *g = 176;
+        *b = 196;
     } else if (cls == 3) {
-        *width = zoom >= 15 ? 1.45f : 1.1f;
-        *r = 58;
-        *g = 76;
-        *b = 98;
+        *width = zoom >= 15 ? 2.0f : 1.5f;
+        *r = 112;
+        *g = 132;
+        *b = 154;
     } else if (cls == 2) {
-        *width = 1.15f;
-        *r = 34;
-        *g = 68;
-        *b = 56;
+        *width = 1.45f;
+        *r = 62;
+        *g = 128;
+        *b = 92;
     } else {
-        *width = 0.95f;
-        *r = 38;
-        *g = 54;
-        *b = 72;
+        *width = 1.25f;
+        *r = 84;
+        *g = 102;
+        *b = 122;
     }
 }
 
@@ -578,19 +578,19 @@ static void draw_vector_map(double lat, double lon, double cx, double cy, int zo
 
     for (int pass = 0; pass < 4; pass++) {
         uint8_t want = pass == 0 ? BIKE_VMAP_GRASS : pass == 1 ? BIKE_VMAP_FOREST : pass == 2 ? BIKE_VMAP_PARK : BIKE_VMAP_WATER;
-        uint8_t r = 20, g = 46, b = 34;
+        uint8_t r = 32, g = 86, b = 52;
         if (want == BIKE_VMAP_FOREST) {
-            r = 16;
-            g = 42;
-            b = 30;
+            r = 24;
+            g = 72;
+            b = 44;
         } else if (want == BIKE_VMAP_PARK) {
-            r = 22;
-            g = 52;
-            b = 36;
+            r = 36;
+            g = 98;
+            b = 58;
         } else if (want == BIKE_VMAP_WATER) {
-            r = 18;
-            g = 64;
-            b = 104;
+            r = 32;
+            g = 108;
+            b = 168;
         }
         for (int v = 0; v < nvis; v++) {
             bike_vmap_feature_t f;
@@ -618,7 +618,7 @@ static void draw_vector_map(double lat, double lon, double cx, double cy, int zo
                 }
                 int n = project_feature(&f, course, heading_up, mw, mh, xs, ys);
                 if (casing_pass) {
-                    stroke_polyline(xs, ys, n, width + 1.4f, 8, 12, 22);
+                    stroke_polyline(xs, ys, n, width + 1.8f, 10, 16, 26);
                 } else {
                     stroke_polyline(xs, ys, n, width, r, g, b);
                 }
@@ -729,18 +729,18 @@ static void stroke_route(bike_app_t *app, double cx, double cy, int zoom, float 
     for (int y = 0; y < mh; y++) {
         for (int x = 0; x < mw; x++) {
             float d = best[y * mw + x];
-            if (d > 7.6f) {
+            if (d > 10.2f) {
                 continue;
             }
-            if (d <= 2.15f) {
-                blend_rgb(x, y, 142, 210, 255, 255);
-            } else if (d < 3.15f) {
-                float t = (3.15f - d) / 1.0f;
-                blend_rgb(x, y, 236, 246, 255, (uint8_t)(t * 230));
-                blend_rgb(x, y, 142, 210, 255, (uint8_t)(180 + t * 60));
+            if (d <= 2.7f) {
+                blend_rgb(x, y, 168, 224, 255, 255);
+            } else if (d < 4.0f) {
+                float t = (4.0f - d) / 1.3f;
+                blend_rgb(x, y, 244, 250, 255, (uint8_t)(t * 240));
+                blend_rgb(x, y, 168, 224, 255, (uint8_t)(190 + t * 60));
             } else {
-                float t = (7.6f - d) / 4.45f;
-                blend_rgb(x, y, 36, 92, 138, (uint8_t)(t * t * 150));
+                float t = (10.2f - d) / 6.2f;
+                blend_rgb(x, y, 48, 128, 188, (uint8_t)(t * t * 180));
             }
         }
     }
@@ -818,11 +818,11 @@ static void draw_label_text(lv_layer_t *layer, const char *text, int x, int y, l
 {
     lv_draw_label_dsc_t dsc;
     lv_draw_label_dsc_init(&dsc);
-    dsc.font = &font_ui_12;
+    dsc.font = &font_ui_14;
     dsc.color = color;
     dsc.text = text;
     dsc.opa = LV_OPA_COVER;
-    lv_area_t area = {x, y, x + 140, y + 16};
+    lv_area_t area = {x, y, x + 150, y + 18};
     lv_draw_label(layer, &dsc, &area);
 }
 
@@ -897,7 +897,7 @@ static void draw_labels(lv_obj_t *canvas, bike_app_t *app, double cx, double cy,
             continue;
         }
         lv_point_t size;
-        lv_text_get_size(&size, names[i], &font_ui_12, 0, 0, 150, LV_TEXT_FLAG_NONE);
+        lv_text_get_size(&size, names[i], &font_ui_14, 0, 0, 160, LV_TEXT_FLAG_NONE);
         if (size.x > mw - 16) {
             continue;
         }
@@ -952,12 +952,12 @@ static void draw_labels(lv_obj_t *canvas, bike_app_t *app, double cx, double cy,
     lv_layer_t layer;
     lv_canvas_init_layer(canvas, &layer);
     for (int i = 0; i < placed; i++) {
-        lv_color_t halo = lv_color_hex(0x0B1220);
+        lv_color_t halo = lv_color_hex(0x101820);
         draw_label_text(&layer, draw_names[i], draw_x[i] - 1, draw_y[i], halo);
         draw_label_text(&layer, draw_names[i], draw_x[i] + 1, draw_y[i], halo);
         draw_label_text(&layer, draw_names[i], draw_x[i], draw_y[i] - 1, halo);
         draw_label_text(&layer, draw_names[i], draw_x[i], draw_y[i] + 1, halo);
-        draw_label_text(&layer, draw_names[i], draw_x[i], draw_y[i], lv_color_hex(0xD5DEE8));
+        draw_label_text(&layer, draw_names[i], draw_x[i], draw_y[i], lv_color_hex(0xF4F7FB));
     }
     lv_canvas_finish_layer(canvas, &layer);
 }
@@ -969,7 +969,7 @@ void bike_map_draw(lv_obj_t *canvas, int mw, int mh, bike_app_t *app, int zoom, 
     if (canvas == NULL || app == NULL || !map_bufs_ready()) {
         return;
     }
-    lv_canvas_fill_bg(canvas, lv_color_hex(0x0B1220), LV_OPA_COVER);
+    lv_canvas_fill_bg(canvas, lv_color_hex(0x1C2C3C), LV_OPA_COVER);
     canvas_bind(canvas, mw, mh);
     g_anchor_x = mw * 0.5f;
     g_anchor_y = mh * 0.68f;

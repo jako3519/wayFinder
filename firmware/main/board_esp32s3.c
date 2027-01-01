@@ -18,6 +18,7 @@
 #include "esp_lcd_panel_vendor.h"
 #include "esp_log.h"
 #include "esp_timer.h"
+#include "nvs.h"
 #include "esp_vfs_fat.h"
 #include "freertos/FreeRTOS.h"
 #include "freertos/task.h"
@@ -292,6 +293,36 @@ uint32_t bike_board_unix_time(void)
 bool bike_board_link_has_client(void)
 {
     return ble_nimble_is_awake();
+}
+
+bool bike_board_config_load(uint8_t *buf, size_t buf_len, size_t *got)
+{
+    nvs_handle_t h;
+    if (nvs_open("wayfinder", NVS_READONLY, &h) != ESP_OK) {
+        return false;
+    }
+    size_t n = buf_len;
+    esp_err_t err = nvs_get_blob(h, "ui", buf, &n);
+    nvs_close(h);
+    if (err != ESP_OK) {
+        return false;
+    }
+    *got = n;
+    return n > 0;
+}
+
+bool bike_board_config_save(const uint8_t *buf, size_t len)
+{
+    nvs_handle_t h;
+    if (nvs_open("wayfinder", NVS_READWRITE, &h) != ESP_OK) {
+        return false;
+    }
+    esp_err_t err = nvs_set_blob(h, "ui", buf, len);
+    if (err == ESP_OK) {
+        err = nvs_commit(h);
+    }
+    nvs_close(h);
+    return err == ESP_OK;
 }
 
 void bike_board_set_backlight(uint8_t percent)

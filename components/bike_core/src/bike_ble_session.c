@@ -205,6 +205,17 @@ static void handle_frame(bike_ble_session_t *s, const bike_ble_frame_t *f, uint3
         send_ctrl_ack(s, f->seq, f->payload[0], BIKE_ACK_OK);
         break;
 
+    case BIKE_MSG_FIELDS:
+        if (f->length < 7) {
+            send_ctrl_ack(s, f->seq, BIKE_MSG_FIELDS, BIKE_ACK_BAD_FRAME);
+            return;
+        }
+        s->fields_layout = f->payload[0];
+        memcpy(s->fields_slot, f->payload + 1, 6);
+        s->request_fields = true;
+        send_ctrl_ack(s, f->seq, BIKE_MSG_FIELDS, BIKE_ACK_OK);
+        break;
+
     default:
         break;
     }

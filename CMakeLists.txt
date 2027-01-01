@@ -42,6 +42,7 @@ set(BIKE_CORE_SRC
     components/bike_core/src/bike_sensors.c
     components/bike_core/src/bike_power.c
     components/bike_core/src/bike_record.c
+    components/bike_core/src/bike_fields.c
     components/bike_core/src/bike_app.c
 )
 
@@ -67,6 +68,7 @@ add_executable(bike_tests
     components/bike_core/src/bike_tiles.c
     components/bike_core/src/bike_sensors.c
     components/bike_core/src/bike_power.c
+    components/bike_core/src/bike_fields.c
 )
 target_include_directories(bike_tests PRIVATE components/bike_core/include tests)
 if(UNIX)

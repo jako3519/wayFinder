@@ -50,6 +50,9 @@ typedef struct {
     bool request_lap;
     bool request_sync_ride;
     bool request_sleep;
+    bool request_fields;
+    uint8_t fields_layout;
+    uint8_t fields_slot[6];
 } bike_ble_session_t;
 
 void bike_ble_session_init(bike_ble_session_t *s);

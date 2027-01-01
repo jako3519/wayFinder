@@ -130,6 +130,16 @@ class BikeViewModel(app: Application) : AndroidViewModel(app), LinkListener {
         link?.send(BikeProtocol.encode(BikeProtocol.CTRL, seq++, payload))
     }
 
+    fun sendFields(layout: Int, slots: IntArray) {
+        val payload = ByteArray(7)
+        payload[0] = layout.toByte()
+        for (i in 0 until 6) {
+            payload[i + 1] = slots.getOrElse(i) { 0 }.toByte()
+        }
+        link?.send(BikeProtocol.encode(BikeProtocol.FIELDS, seq++, payload))
+        _state.value = _state.value.copy(status = "Datafelter sendt til computeren")
+    }
+
     fun syncRide() {
         rideBuf.clear()
         rideExpected = 0
