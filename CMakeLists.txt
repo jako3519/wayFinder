@@ -34,6 +34,7 @@ set(BIKE_CORE_SRC
     components/bike_core/src/bike_gps.c
     components/bike_core/src/bike_ride.c
     components/bike_core/src/bike_nav.c
+    components/bike_core/src/bike_roads.c
     components/bike_core/src/bike_ble_proto.c
     components/bike_core/src/bike_ble_session.c
     components/bike_core/src/bike_tiles.c
@@ -74,6 +75,12 @@ add_executable(bike_sim
     sim/main.c
     sim/board_sim.c
     components/bike_ui/src/bike_ui.c
+    components/bike_ui/fonts/font_ui_12.c
+    components/bike_ui/fonts/font_ui_14.c
+    components/bike_ui/fonts/font_ui_16.c
+    components/bike_ui/fonts/font_ui_22.c
+    components/bike_ui/fonts/font_num_28.c
+    components/bike_ui/fonts/font_num_56.c
 )
 target_include_directories(bike_sim PRIVATE
     components/bike_core/include

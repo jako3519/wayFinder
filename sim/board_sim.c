@@ -192,6 +192,18 @@ bool bike_board_load_route(bike_gpx_track_t *track)
     return bike_gpx_load_file(g_gpx_path, track, g_file_buf, sizeof(g_file_buf));
 }
 
+bool bike_board_roads_read(uint8_t *buf, size_t buf_len, size_t *got)
+{
+    FILE *f = fopen("data/roads.txt", "rb");
+    if (f == NULL) {
+        return false;
+    }
+    size_t n = fread(buf, 1, buf_len, f);
+    fclose(f);
+    *got = n;
+    return n > 0;
+}
+
 bool bike_board_tile_read(int z, int x, int y, uint8_t *buf, size_t buf_len, size_t *got)
 {
     char path[320];
@@ -380,6 +392,17 @@ bool bike_sim_should_quit(void)
 void bike_sim_request_quit(void)
 {
     g_quit = true;
+}
+
+void bike_sim_seek_seconds(double seconds)
+{
+    if (!g_play_ready || seconds <= 0) {
+        return;
+    }
+    /* Playback time is wall time times the speed factor. Start in the past. */
+    double factor = g_play.speed_factor > 0.1 ? g_play.speed_factor : 1.0;
+    uint32_t back_ms = (uint32_t)((seconds / factor) * 1000.0);
+    g_play.start_ms = bike_board_millis() - back_ms;
 }
 
 /* Called from main after SDL init. */

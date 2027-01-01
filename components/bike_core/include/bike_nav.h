@@ -28,6 +28,9 @@ typedef struct {
     bool off_route;
     bike_turn_t next_turn;
     double next_turn_m;
+    double next_turn_lat;
+    double next_turn_lon;
+    size_t next_turn_index;
     uint32_t eta_s;
 } bike_nav_t;
 

@@ -39,7 +39,11 @@ static bool save_ppm_from_screen(const char *path)
     fprintf(f, "P6\n%d %d\n255\n", w, h);
     for (int y = 0; y < h; y++) {
         uint8_t *row = (uint8_t *)snap->data + y * snap->header.stride;
-        fwrite(row, 1, (size_t)w * 3, f);
+        /* LVGL RGB888 is stored blue, green, red. PPM wants red, green, blue. */
+        for (int x = 0; x < w; x++) {
+            uint8_t rgb[3] = {row[x * 3 + 2], row[x * 3 + 1], row[x * 3 + 0]};
+            fwrite(rgb, 1, 3, f);
+        }
     }
     fclose(f);
     lv_draw_buf_destroy(snap);
@@ -96,6 +100,10 @@ int main(int argc, char **argv)
     lv_sdl_mouse_create();
 
     bike_sim_board_start();
+    if (shot_dir) {
+        /* Land near the first turn so the banner shows a nearby maneuver. */
+        bike_sim_seek_seconds(328.0);
+    }
 
     static bike_app_t app;
     bike_app_init(&app);
@@ -103,8 +111,25 @@ int main(int argc, char **argv)
 
     uint32_t start = lv_tick_get();
     int shot_stage = 0;
+    static bool rec_down, pause_down, lap_down;
     while (!bike_sim_should_quit()) {
         bike_sim_poll_keys();
+        const Uint8 *keys = SDL_GetKeyboardState(NULL);
+        bool rec = keys[SDL_SCANCODE_R];
+        bool pause = keys[SDL_SCANCODE_P];
+        bool lap = keys[SDL_SCANCODE_L];
+        if (rec && !rec_down) {
+            bike_app_toggle_record(&app);
+        }
+        if (pause && !pause_down) {
+            bike_app_toggle_pause(&app);
+        }
+        if (lap && !lap_down) {
+            bike_app_lap(&app);
+        }
+        rec_down = rec;
+        pause_down = pause;
+        lap_down = lap;
         bike_app_tick(&app);
         bike_ui_refresh(&app);
         lv_timer_handler();
@@ -113,21 +138,46 @@ int main(int argc, char **argv)
             char path[256];
             snprintf(path, sizeof(path), "%s/ride.ppm", shot_dir);
             save_ppm_from_screen(path);
-            app.screen = BIKE_SCREEN_NAV;
+            bike_ui_set_ride_menu(true);
             shot_stage = 1;
-        } else if (shot_dir && shot_stage == 1 && lv_tick_get() - start > 2200) {
+        } else if (shot_dir && shot_stage == 1 && lv_tick_get() - start > 1800) {
+            char path[256];
+            snprintf(path, sizeof(path), "%s/menu.ppm", shot_dir);
+            bike_ui_refresh(&app);
+            lv_timer_handler();
+            save_ppm_from_screen(path);
+            bike_ui_set_ride_menu(false);
+            app.screen = BIKE_SCREEN_NAV;
+            shot_stage = 2;
+        } else if (shot_dir && shot_stage == 2 && lv_tick_get() - start > 2400) {
             char path[256];
             snprintf(path, sizeof(path), "%s/nav.ppm", shot_dir);
             bike_ui_refresh(&app);
             lv_timer_handler();
             save_ppm_from_screen(path);
-            shot_stage = 2;
+            app.screen = BIKE_SCREEN_SENSORS;
+            shot_stage = 3;
+        } else if (shot_dir && shot_stage == 3 && lv_tick_get() - start > 2800) {
+            char path[256];
+            snprintf(path, sizeof(path), "%s/sensors.ppm", shot_dir);
+            bike_ui_refresh(&app);
+            lv_timer_handler();
+            save_ppm_from_screen(path);
+            app.screen = BIKE_SCREEN_SETTINGS;
+            shot_stage = 4;
+        } else if (shot_dir && shot_stage == 4 && lv_tick_get() - start > 3200) {
+            char path[256];
+            snprintf(path, sizeof(path), "%s/settings.ppm", shot_dir);
+            bike_ui_refresh(&app);
+            lv_timer_handler();
+            save_ppm_from_screen(path);
+            shot_stage = 5;
             if (headless) {
                 break;
             }
         }
 
-        if (frames > 0) {
+        if (frames > 0 && (shot_dir == NULL || shot_stage >= 5)) {
             frames--;
             if (frames == 0) {
                 break;

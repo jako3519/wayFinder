@@ -1,8 +1,10 @@
 #include "bike_app.h"
 
 #include "bike_board.h"
+#include "bike_roads.h"
 
 #include <stdio.h>
+#include <stdlib.h>
 #include <string.h>
 
 static void wr_u32(uint8_t *p, uint32_t v)
@@ -118,6 +120,15 @@ void bike_app_init(bike_app_t *app)
         bike_nav_set_route(&app->nav, &app->route);
         bike_nav_start(&app->nav);
     }
+
+    uint8_t *roads = malloc(128 * 1024);
+    if (roads != NULL) {
+        size_t got = 0;
+        if (bike_board_roads_read(roads, 128 * 1024, &got) && got > 0) {
+            bike_roads_load((const char *)roads, got);
+        }
+        free(roads);
+    }
 }
 
 void bike_app_next_screen(bike_app_t *app)
@@ -229,7 +240,7 @@ void bike_app_tick(bike_app_t *app)
         if (app->ble.route_ready) {
             bike_nav_set_route(&app->nav, &app->route);
             bike_nav_start(&app->nav);
-            app->screen = BIKE_SCREEN_NAV;
+            app->screen = BIKE_SCREEN_RIDE;
             app->ble.route_ready = false;
             bike_power_activity(&app->power, now);
         }
@@ -237,7 +248,7 @@ void bike_app_tick(bike_app_t *app)
 
     if (app->ble.request_start_nav) {
         bike_nav_start(&app->nav);
-        app->screen = BIKE_SCREEN_NAV;
+        app->screen = BIKE_SCREEN_RIDE;
         app->ble.request_start_nav = false;
     }
     if (app->ble.request_stop_nav) {

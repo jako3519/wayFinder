@@ -32,6 +32,8 @@ bool bike_board_load_route(bike_gpx_track_t *track);
 
 /* Map tiles live in tiles/{z}/{x}/{y}.png on microSD or the simulator folder. */
 bool bike_board_tile_read(int z, int x, int y, uint8_t *buf, size_t buf_len, size_t *got);
+/* Named-road index used for the street on the turn banner. Missing file is fine. */
+bool bike_board_roads_read(uint8_t *buf, size_t buf_len, size_t *got);
 
 bool bike_board_ride_open(const char *filename);
 bool bike_board_ride_write(const char *data, size_t len);

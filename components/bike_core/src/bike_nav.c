@@ -79,6 +79,9 @@ void bike_nav_update(bike_nav_t *nav, double lat_deg, double lon_deg)
 
     nav->next_turn = BIKE_TURN_NONE;
     nav->next_turn_m = remain;
+    nav->next_turn_lat = r->points[r->count - 1].lat_deg;
+    nav->next_turn_lon = r->points[r->count - 1].lon_deg;
+    nav->next_turn_index = r->count - 1;
     if (best + 2 >= r->count || remain < 25.0) {
         nav->next_turn = BIKE_TURN_ARRIVE;
         nav->next_turn_m = remain;
@@ -100,9 +103,12 @@ void bike_nav_update(bike_nav_t *nav, double lat_deg, double lon_deg)
         if (t != BIKE_TURN_NONE) {
             nav->next_turn = t;
             nav->next_turn_m = acc;
+            nav->next_turn_lat = r->points[i].lat_deg;
+            nav->next_turn_lon = r->points[i].lon_deg;
+            nav->next_turn_index = i;
             return;
         }
-        if (acc > 400.0) {
+        if (acc > 8000.0) {
             break;
         }
     }
@@ -114,15 +120,15 @@ const char *bike_turn_label(bike_turn_t turn)
     case BIKE_TURN_LEFT:
         return "Venstre";
     case BIKE_TURN_RIGHT:
-        return "Hojre";
+        return "Højre";
     case BIKE_TURN_SLIGHT_LEFT:
         return "Hold venstre";
     case BIKE_TURN_SLIGHT_RIGHT:
-        return "Hold hojre";
+        return "Hold højre";
     case BIKE_TURN_UTURN:
         return "Vend om";
     case BIKE_TURN_ARRIVE:
-        return "Maal";
+        return "Mål";
     default:
         return "Ligeud";
     }

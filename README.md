@@ -12,7 +12,7 @@ Skærmbilleder fra simulatoren:
 
 - Simulator 240×320 med mus som touch, piletaster eller A/D til skærmskift, og GPX-afspilning.
 - Offlinekort fra `tiles/{z}/{x}/{y}.png`. Aarhus-fliser ligger i repoet.
-- Turn-by-turn: næste sving, afstand til sving, resterende distance, ETA og “uden for rute” ved mere end 45 m.
+- Turn-by-turn: næste sving, afstand til sving, gadenavn når `roads.txt` ligger klar, resterende distance, ETA og “uden for rute” ved mere end 45 m.
 - Optagelse til GPX med start, pause, stop og lap. Filen kan uploades til Garmin Connect eller Strava.
 - Simulatoren viser falske puls-, kadence- og effektsensorer.
 - Android-appen forbinder til simulatoren over TCP med samme rammer som BLE, importerer GPX, planlægger en rute og viser live turdata.
@@ -58,7 +58,7 @@ cmake --build build
 ./build/bike_sim.exe --gpx data/aarhus.gpx --speed 8 --tiles tiles --rides rides
 ```
 
-Et vindue på 240×320 åbner. GPX-filen afspilles, så positionen kører rundt i Aarhus. Stryg eller brug venstre/højre for at skifte mellem Tur, Navigation, Sensorer og Indstillinger.
+Et vindue på 240×320 åbner. GPX-filen afspilles, så positionen kører rundt i Aarhus. Stryg eller brug venstre/højre for at skifte mellem Tur, Navigation, Sensorer og Indstillinger. Stryg op på turskærmen for REC, PAUSE og LAP. I simulatoren virker også tasterne R, P og L.
 
 Find PC’ens IP i Git Bash eller PowerShell:
 
@@ -105,7 +105,7 @@ Hvis forbindelsen fejler: telefon og PC skal være på samme net, IP’en skal v
    `100 km road loop from Aarhus C on cycle paths past nice sights`
 5. Tryk **Planlæg**. Appen lader sprogmodellen lave waypoints og BRouter beregne en cykelrute. Ruten vises på kortet.
 6. Tryk **Send rute til computer**.
-7. Simulatoren skifter til navigation. Den gule linje er ruten, den grønne prik er positionen fra GPX-afspilningen. Øverst står næste sving og afstanden. Nederst står resterende distance og ETA. Kører afspilningen væk fra ruten, vises **UDEN FOR RUTE**.
+7. Turskærmen viser kortet, den lyseblå rute og den gule pil. Det blå banner øverst på kortet viser svingpilen, afstanden og gaden, fx **OM 342 m Marselis Boulevard**. Kører afspilningen væk fra ruten, vises **UDEN FOR RUTE**.
 
 Du kan også importere en GPX-fil på fanen **Rute** og sende den på samme måde. `data/aarhus.gpx` ligger i repoet og kan kopieres til telefonen.
 
@@ -129,6 +129,14 @@ python3 scripts/make_tiles.py --osm my-extract.osm --bbox 10.15,56.12,10.26,56.1
 
 `--bbox` er vest,syd,øst,nord. Kopiér `tiles` til roden af microSD-kortet. Data © OpenStreetMap-bidragydere, ODbL.
 
+Gadenavnet på svingbanneret kommer fra `data/roads.txt`:
+
+```bash
+python3 scripts/make_roads.py data/osm/aarhus.osm -o data/roads.txt --near data/aarhus.gpx
+```
+
+Kopiér `roads.txt` til roden af microSD. Uden filen viser banneret svingtypen i stedet for gaden.
+
 En stor `.osm`-fil caches under `data/osm/` og skal ikke committes. Aarhus-fliserne i repoet er allerede tegnet.
 
 ## Firmware
@@ -142,7 +150,7 @@ docker run --rm -v "$PWD:/project" -w /project/firmware --device /dev/ttyUSB0 es
 
 På Windows bruges den port, enheden får i Enhedshåndtering. ESP-IDF skal være installeret, eller byg i WSL/Docker.
 
-Læg `tiles` og gerne `aarhus.gpx` på microSD. BLE vækkes med PWR-tasten. I Android-appen slås TCP fra, før du forbinder til `Wayfinder`.
+Læg `tiles`, `roads.txt` og gerne `aarhus.gpx` på microSD. `roads.txt` giver gadenavnet på svingbanneret. BLE vækkes med PWR-tasten. I Android-appen slås TCP fra, før du forbinder til `Wayfinder`.
 
 Protokollen står i [docs/ble-protocol.md](docs/ble-protocol.md).
 
