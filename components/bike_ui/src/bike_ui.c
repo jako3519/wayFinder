@@ -195,6 +195,7 @@ void bike_ui_set_fields_page(bool open)
 }
 
 static void layout_ride_fields(void);
+static void fit_slot_value(int i);
 
 static void on_press(lv_event_t *e)
 {
@@ -870,23 +871,12 @@ static void layout_ride_fields(void)
         lv_obj_set_size(slot_box[i], slot_w, h);
         lv_obj_align(slot_box[i], LV_ALIGN_TOP_LEFT, 8 + c * (slot_w + gap), y);
         lv_label_set_text(slot_cap[i], bike_field_caption(g_app->ui.slot[i]));
-        const lv_font_t *vf = &font_num_28;
-        if (layout == 2) {
-            vf = &font_num_56;
-        } else if (i == 0) {
-            vf = &font_num_42;
-        }
-        if (g_app->ui.slot[i] == BIKE_FIELD_TIME || g_app->ui.slot[i] == BIKE_FIELD_LAP_TIME ||
-            g_app->ui.slot[i] == BIKE_FIELD_CLOCK) {
-            vf = &font_ui_22;
-        }
-        lv_obj_set_style_text_font(slot_val[i], vf, 0);
-        lv_obj_set_width(slot_val[i], slot_w - 12);
+        lv_obj_set_width(slot_val[i], slot_w - 16);
         lv_label_set_long_mode(slot_val[i], LV_LABEL_LONG_CLIP);
         lv_obj_set_style_text_color(slot_val[i], g_app->ui.slot[i] == BIKE_FIELD_HR ? COL_HR : COL_FG, 0);
-        lv_obj_align(slot_cap[i], LV_ALIGN_TOP_LEFT, 8, 3);
-        lv_obj_align(slot_unit[i], LV_ALIGN_TOP_RIGHT, -8, 3);
-        lv_obj_align(slot_val[i], LV_ALIGN_BOTTOM_LEFT, 8, -3);
+        lv_obj_align(slot_cap[i], LV_ALIGN_TOP_LEFT, 8, 4);
+        lv_obj_align(slot_unit[i], LV_ALIGN_TOP_RIGHT, -8, 4);
+        fit_slot_value(i);
     }
     if (tur_btn) {
         lv_obj_align(tur_btn, LV_ALIGN_BOTTOM_MID, 0, -2);
@@ -894,6 +884,54 @@ static void layout_ride_fields(void)
     shown_layout = layout;
     memcpy(shown_slots, g_app->ui.slot, BIKE_FIELD_SLOTS);
     bike_map_invalidate();
+}
+
+static const lv_font_t *preferred_value_font(uint8_t layout, int slot)
+{
+    if (layout == 2) {
+        return &font_num_56;
+    }
+    if (slot < 2) {
+        return &font_num_42;
+    }
+    return &font_num_28;
+}
+
+static void fit_slot_value(int i)
+{
+    static const lv_font_t *const fonts[] = {
+        &font_num_56, &font_num_42, &font_num_28, &font_ui_22, &font_ui_18, &font_ui_16,
+    };
+    if (slot_box[i] == NULL || slot_val[i] == NULL || g_app == NULL) {
+        return;
+    }
+    const lv_font_t *want = preferred_value_font(g_app->ui.layout, i);
+    int start = 0;
+    for (int f = 0; f < 6; f++) {
+        if (fonts[f] == want) {
+            start = f;
+            break;
+        }
+    }
+    int card_w = lv_obj_get_width(slot_box[i]);
+    int card_h = lv_obj_get_height(slot_box[i]);
+    int max_w = card_w - 16;
+    int max_h = card_h - 4 - 16 - 4 - 4;
+    if (max_h < 16) {
+        max_h = 16;
+    }
+    const char *text = lv_label_get_text(slot_val[i]);
+    const lv_font_t *chosen = fonts[5];
+    for (int f = start; f < 6; f++) {
+        lv_point_t size;
+        lv_text_get_size(&size, text, fonts[f], 0, 0, LV_COORD_MAX, LV_TEXT_FLAG_NONE);
+        if (size.x <= max_w && fonts[f]->line_height <= max_h) {
+            chosen = fonts[f];
+            break;
+        }
+    }
+    lv_obj_set_style_text_font(slot_val[i], chosen, 0);
+    lv_obj_align(slot_val[i], LV_ALIGN_BOTTOM_LEFT, 8, -4);
 }
 
 static void build_ride_menu(void)
@@ -1352,7 +1390,8 @@ void bike_ui_refresh(bike_app_t *app)
         bike_field_format(app->ui.slot[i], app, now, buf, sizeof(buf), unit, sizeof(unit));
         lv_label_set_text(slot_val[i], buf);
         lv_label_set_text(slot_unit[i], unit);
-        lv_obj_align(slot_unit[i], LV_ALIGN_TOP_RIGHT, -8, 3);
+        lv_obj_align(slot_unit[i], LV_ALIGN_TOP_RIGHT, -8, 4);
+        fit_slot_value(i);
     }
 
     if (lbl_menu_stats) {

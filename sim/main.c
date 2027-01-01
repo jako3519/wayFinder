@@ -97,7 +97,8 @@ int main(int argc, char **argv)
     }
 
     SDL_SetMainReady();
-    SDL_SetHint(SDL_HINT_RENDER_SCALE_QUALITY, "0");
+    /* Linear filtering keeps 4 bpp Inter glyphs smooth when the window is scaled. */
+    SDL_SetHint(SDL_HINT_RENDER_SCALE_QUALITY, "1");
     if (headless) {
         SDL_SetHint(SDL_HINT_VIDEODRIVER, "dummy");
     }
