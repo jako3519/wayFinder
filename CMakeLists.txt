@@ -1,0 +1,101 @@
+cmake_minimum_required(VERSION 3.16)
+project(bike_computer C)
+
+# LVGL's CMake enables C++. Some hosts default to clang++ without libstdc++.
+if(NOT CMAKE_CXX_COMPILER AND EXISTS "/usr/bin/g++")
+    set(CMAKE_CXX_COMPILER "/usr/bin/g++" CACHE FILEPATH "" FORCE)
+endif()
+if(CMAKE_C_COMPILER_ID STREQUAL "Clang" AND EXISTS "/usr/bin/gcc")
+    set(CMAKE_C_COMPILER "/usr/bin/gcc" CACHE FILEPATH "" FORCE)
+    set(CMAKE_CXX_COMPILER "/usr/bin/g++" CACHE FILEPATH "" FORCE)
+endif()
+
+set(CMAKE_C_STANDARD 11)
+set(CMAKE_C_STANDARD_REQUIRED ON)
+
+include(FetchContent)
+set(LV_BUILD_CONF_PATH ${CMAKE_CURRENT_SOURCE_DIR}/sim/lv_conf.h CACHE PATH "" FORCE)
+set(CONFIG_LV_BUILD_EXAMPLES OFF CACHE BOOL "" FORCE)
+set(CONFIG_LV_BUILD_DEMOS OFF CACHE BOOL "" FORCE)
+FetchContent_Declare(
+    lvgl
+    GIT_REPOSITORY https://github.com/lvgl/lvgl.git
+    GIT_TAG v9.3.0
+    GIT_SHALLOW TRUE
+)
+FetchContent_MakeAvailable(lvgl)
+
+find_package(SDL2 REQUIRED)
+
+set(BIKE_CORE_SRC
+    components/bike_core/src/bike_geo.c
+    components/bike_core/src/bike_nmea.c
+    components/bike_core/src/bike_gpx.c
+    components/bike_core/src/bike_gps.c
+    components/bike_core/src/bike_ride.c
+    components/bike_core/src/bike_nav.c
+    components/bike_core/src/bike_roads.c
+    components/bike_core/src/bike_ble_proto.c
+    components/bike_core/src/bike_ble_session.c
+    components/bike_core/src/bike_tiles.c
+    components/bike_core/src/bike_sensors.c
+    components/bike_core/src/bike_power.c
+    components/bike_core/src/bike_record.c
+    components/bike_core/src/bike_app.c
+)
+
+add_library(bike_core STATIC ${BIKE_CORE_SRC})
+target_include_directories(bike_core PUBLIC
+    components/bike_core/include
+)
+if(UNIX)
+    target_link_libraries(bike_core PUBLIC m)
+endif()
+
+add_executable(bike_tests
+    tests/test_bike.c
+    components/bike_core/src/bike_geo.c
+    components/bike_core/src/bike_nmea.c
+    components/bike_core/src/bike_gpx.c
+    components/bike_core/src/bike_gps.c
+    components/bike_core/src/bike_ride.c
+    components/bike_core/src/bike_nav.c
+    components/bike_core/src/bike_ble_proto.c
+    components/bike_core/src/bike_ble_session.c
+    components/bike_core/src/bike_tiles.c
+    components/bike_core/src/bike_sensors.c
+    components/bike_core/src/bike_power.c
+)
+target_include_directories(bike_tests PRIVATE components/bike_core/include tests)
+if(UNIX)
+    target_link_libraries(bike_tests PRIVATE m)
+endif()
+
+add_executable(bike_sim
+    sim/main.c
+    sim/board_sim.c
+    components/bike_ui/src/bike_ui.c
+    components/bike_ui/fonts/font_ui_12.c
+    components/bike_ui/fonts/font_ui_14.c
+    components/bike_ui/fonts/font_ui_16.c
+    components/bike_ui/fonts/font_ui_22.c
+    components/bike_ui/fonts/font_num_28.c
+    components/bike_ui/fonts/font_num_56.c
+    components/bike_ui/fonts/font_num_64.c
+)
+target_include_directories(bike_sim PRIVATE
+    components/bike_core/include
+    components/bike_ui/include
+    sim
+    ${lvgl_SOURCE_DIR}
+    ${lvgl_SOURCE_DIR}/src
+)
+target_link_libraries(bike_sim PRIVATE bike_core lvgl SDL2::SDL2)
+if(WIN32)
+    target_link_libraries(bike_sim PRIVATE ws2_32)
+endif()
+target_compile_definitions(bike_sim PRIVATE LV_CONF_INCLUDE_SIMPLE)
+target_include_directories(lvgl PUBLIC ${CMAKE_CURRENT_SOURCE_DIR}/sim)
+
+enable_testing()
+add_test(NAME bike_unit COMMAND bike_tests ${CMAKE_CURRENT_SOURCE_DIR}/data/aarhus.gpx)

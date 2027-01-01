@@ -1,0 +1,244 @@
+package dk.jakob.bikecomputer
+
+import android.Manifest
+import android.content.Intent
+import android.content.pm.PackageManager
+import android.os.Build
+import android.os.Bundle
+import android.speech.RecognizerIntent
+import androidx.activity.ComponentActivity
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.compose.setContent
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.activity.viewModels
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.Button
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.Scaffold
+import androidx.compose.material3.Switch
+import androidx.compose.material3.Tab
+import androidx.compose.material3.TabRow
+import androidx.compose.material3.Text
+import androidx.compose.material3.darkColorScheme
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.unit.dp
+import androidx.core.content.ContextCompat
+import dk.jakob.bikecomputer.data.AppSettings
+import dk.jakob.bikecomputer.protocol.BikeProtocol
+import dk.jakob.bikecomputer.route.GeoPoint
+import dk.jakob.bikecomputer.ui.RouteMap
+import java.util.Locale
+
+class MainActivity : ComponentActivity() {
+    private val vm: BikeViewModel by viewModels()
+
+    override fun onCreate(savedInstanceState: Bundle?) {
+        super.onCreate(savedInstanceState)
+        requestNeededPermissions()
+        setContent {
+            MaterialTheme(colorScheme = darkColorScheme(primary = Color(0xFFFFE600))) {
+                BikeScreen(vm)
+            }
+        }
+    }
+
+    private fun requestNeededPermissions() {
+        val needed = mutableListOf(
+            Manifest.permission.ACCESS_FINE_LOCATION,
+            Manifest.permission.RECORD_AUDIO,
+        )
+        if (Build.VERSION.SDK_INT >= 31) {
+            needed += Manifest.permission.BLUETOOTH_SCAN
+            needed += Manifest.permission.BLUETOOTH_CONNECT
+        }
+        val missing = needed.filter {
+            ContextCompat.checkSelfPermission(this, it) != PackageManager.PERMISSION_GRANTED
+        }
+        if (missing.isNotEmpty()) {
+            requestPermissions(missing.toTypedArray(), 7)
+        }
+    }
+}
+
+@Composable
+private fun BikeScreen(vm: BikeViewModel) {
+    val state by vm.state.collectAsState()
+    var tab by remember { mutableIntStateOf(0) }
+    val tabs = listOf("Forbind", "Tur", "Plan", "Rute", "Indstil")
+    Scaffold { pad ->
+        Column(Modifier.fillMaxSize().padding(pad)) {
+            Text("Wayfinder", modifier = Modifier.padding(start = 12.dp, top = 12.dp, end = 12.dp), style = MaterialTheme.typography.titleLarge)
+            Text(state.status, modifier = Modifier.padding(12.dp), style = MaterialTheme.typography.bodyMedium)
+            TabRow(selectedTabIndex = tab) {
+                tabs.forEachIndexed { i, title ->
+                    Tab(selected = tab == i, onClick = { tab = i }, text = { Text(title) })
+                }
+            }
+            when (tab) {
+                0 -> ConnectTab(state, vm)
+                1 -> RideTab(state, vm)
+                2 -> PlanTab(state, vm)
+                3 -> RouteTab(state, vm)
+                else -> SettingsTab(state.settings, vm::updateSettings)
+            }
+        }
+    }
+}
+
+@Composable
+private fun ConnectTab(state: UiState, vm: BikeViewModel) {
+    var host by remember(state.settings.tcpHost) { mutableStateOf(state.settings.tcpHost) }
+    var port by remember(state.settings.tcpPort) { mutableStateOf(state.settings.tcpPort.toString()) }
+    var useTcp by remember(state.settings.useTcp) { mutableStateOf(state.settings.useTcp) }
+    Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Text("Simulator via TCP", modifier = Modifier.weight(1f))
+            Switch(checked = useTcp, onCheckedChange = { useTcp = it })
+        }
+        OutlinedTextField(host, { host = it }, label = { Text("PC IP-adresse") }, modifier = Modifier.fillMaxWidth())
+        OutlinedTextField(port, { port = it }, label = { Text("Port") }, modifier = Modifier.fillMaxWidth())
+        Button(onClick = {
+            vm.updateSettings(
+                state.settings.copy(
+                    tcpHost = host,
+                    tcpPort = port.toIntOrNull() ?: 8765,
+                    useTcp = useTcp,
+                ),
+            )
+            vm.connect()
+        }) { Text("Forbind") }
+        Button(onClick = { vm.disconnect() }) { Text("Afbryd") }
+        Text("Rigtig cykelcomputer: slå TCP fra, væk BLE på computeren, og forbind. Simulator på Windows: brug TCP og PC'ens IP på samme Wi-Fi.")
+    }
+}
+
+@Composable
+private fun RideTab(state: UiState, vm: BikeViewModel) {
+    val ride = state.ride
+    Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        Text("Fart: ${ride?.let { "%.1f km/t".format(it.speedKmh) } ?: "--"}", style = MaterialTheme.typography.headlineMedium)
+        Text("Distance: ${ride?.let { "%.2f km".format(it.distanceM / 1000.0) } ?: "--"}")
+        Text("Tid: ${ride?.rideSeconds ?: 0} s")
+        Text("Stigning: ${ride?.elevGainM ?: 0} m")
+        Text("Batteri: ${ride?.batteryPct ?: "--"} %")
+        Text("GPS: ${if (ride?.gpsFix == true) "fix" else "ingen"}")
+        Text("Position: ${ride?.let { "%.5f, %.5f".format(it.lat, it.lon) } ?: "--"}")
+        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            Button(onClick = { vm.sendCtrl(BikeProtocol.CTRL_START_RIDE) }) { Text("Start") }
+            Button(onClick = { vm.sendCtrl(BikeProtocol.CTRL_PAUSE_RIDE) }) { Text("Pause") }
+            Button(onClick = { vm.sendCtrl(BikeProtocol.CTRL_STOP_RIDE) }) { Text("Stop") }
+        }
+        Button(onClick = { vm.sendCtrl(BikeProtocol.CTRL_LAP) }) { Text("Lap") }
+        Button(onClick = { vm.syncRide() }) { Text("Hent seneste tur") }
+        if (state.syncedRidePath.isNotBlank()) {
+            Text("Gemt: ${state.syncedRidePath}")
+        }
+        val rider = ride?.takeIf { it.gpsFix }?.let { GeoPoint(it.lat, it.lon) }
+        RouteMap(state.routePoints, rider, Modifier.fillMaxWidth().height(240.dp))
+    }
+}
+
+@Composable
+private fun PlanTab(state: UiState, vm: BikeViewModel) {
+    var prompt by remember {
+        mutableStateOf("100 km road loop from Aarhus C on cycle paths past nice sights")
+    }
+    val speech = rememberLauncherForActivityResult(ActivityResultContracts.StartActivityForResult()) { result ->
+        val said = result.data?.getStringArrayListExtra(RecognizerIntent.EXTRA_RESULTS)?.firstOrNull()
+        if (!said.isNullOrBlank()) prompt = said
+    }
+    Column(
+        Modifier.padding(16.dp).verticalScroll(rememberScrollState()),
+        verticalArrangement = Arrangement.spacedBy(10.dp),
+    ) {
+        OutlinedTextField(
+            prompt,
+            { prompt = it },
+            label = { Text("Beskriv turen") },
+            modifier = Modifier.fillMaxWidth().height(140.dp),
+        )
+        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            Button(onClick = {
+                val intent = Intent(RecognizerIntent.ACTION_RECOGNIZE_SPEECH).apply {
+                    putExtra(RecognizerIntent.EXTRA_LANGUAGE_MODEL, RecognizerIntent.LANGUAGE_MODEL_FREE_FORM)
+                    putExtra(RecognizerIntent.EXTRA_LANGUAGE, Locale("da", "DK"))
+                }
+                speech.launch(intent)
+            }) { Text("Tal") }
+            Button(onClick = { vm.plan(prompt) }, enabled = !state.busy) { Text("Planlæg") }
+        }
+        if (state.planNotes.isNotBlank()) Text(state.planNotes)
+        if (state.routeKm > 0) Text("Længde: %.1f km".format(state.routeKm))
+        RouteMap(state.routePoints, null, Modifier.fillMaxWidth().height(280.dp))
+        Button(onClick = { vm.sendRoute() }, enabled = state.connected && state.routeGpx.isNotBlank()) {
+            Text("Send rute til computer")
+        }
+    }
+}
+
+@Composable
+private fun RouteTab(state: UiState, vm: BikeViewModel) {
+    val picker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
+        if (uri != null) vm.importGpx(uri)
+    }
+    Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+        Button(onClick = { picker.launch(arrayOf("application/gpx+xml", "application/xml", "text/xml", "*/*")) }) {
+            Text("Importer GPX")
+        }
+        Text("${state.routePoints.size} punkter, %.2f km".format(state.routeKm))
+        RouteMap(state.routePoints, null, Modifier.fillMaxWidth().height(280.dp))
+        Button(onClick = { vm.sendRoute() }, enabled = state.connected && state.routeGpx.isNotBlank()) {
+            Text("Send rute til computer")
+        }
+    }
+}
+
+@Composable
+private fun SettingsTab(settings: AppSettings, onSave: (AppSettings) -> Unit) {
+    var llmUrl by remember(settings.llmBaseUrl) { mutableStateOf(settings.llmBaseUrl) }
+    var llmKey by remember(settings.llmApiKey) { mutableStateOf(settings.llmApiKey) }
+    var model by remember(settings.llmModel) { mutableStateOf(settings.llmModel) }
+    var engine by remember(settings.routingEngine) { mutableStateOf(settings.routingEngine) }
+    var routeKey by remember(settings.routingApiKey) { mutableStateOf(settings.routingApiKey) }
+    Column(
+        Modifier.padding(16.dp).verticalScroll(rememberScrollState()),
+        verticalArrangement = Arrangement.spacedBy(8.dp),
+    ) {
+        Text("Nøgler gemmes kun på telefonen.")
+        OutlinedTextField(llmUrl, { llmUrl = it }, label = { Text("LLM base URL") }, modifier = Modifier.fillMaxWidth())
+        OutlinedTextField(llmKey, { llmKey = it }, label = { Text("LLM API-nøgle") }, modifier = Modifier.fillMaxWidth())
+        OutlinedTextField(model, { model = it }, label = { Text("Model") }, modifier = Modifier.fillMaxWidth())
+        OutlinedTextField(engine, { engine = it }, label = { Text("Routing: brouter, ors eller graphhopper") }, modifier = Modifier.fillMaxWidth())
+        OutlinedTextField(routeKey, { routeKey = it }, label = { Text("Routing API-nøgle (ORS/GraphHopper)") }, modifier = Modifier.fillMaxWidth())
+        Button(onClick = {
+            onSave(
+                settings.copy(
+                    llmBaseUrl = llmUrl.trim(),
+                    llmApiKey = llmKey.trim(),
+                    llmModel = model.trim(),
+                    routingEngine = engine.trim().lowercase(),
+                    routingApiKey = routeKey.trim(),
+                ),
+            )
+        }) { Text("Gem") }
+        Text("BRouter kræver ingen nøgle. Standard LLM-URL er OpenAI-kompatibel, så andre udbydere kan bruges ved at ændre URL og model.")
+    }
+}
