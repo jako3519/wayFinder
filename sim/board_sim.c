@@ -376,11 +376,11 @@ void bike_sim_poll_keys(void)
     if (k[SDL_SCANCODE_ESCAPE] || k[SDL_SCANCODE_Q]) {
         g_quit = true;
     }
+    /* Leave mouse and window events on the queue for LVGL's SDL driver.
+     * SDL_PollEvent would consume them here and make touch/swipes dead. */
     SDL_Event e;
-    while (SDL_PollEvent(&e)) {
-        if (e.type == SDL_QUIT) {
-            g_quit = true;
-        }
+    while (SDL_PeepEvents(&e, 1, SDL_GETEVENT, SDL_QUIT, SDL_QUIT) > 0) {
+        g_quit = true;
     }
 }
 
