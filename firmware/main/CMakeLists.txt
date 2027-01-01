@@ -26,6 +26,7 @@ idf_component_register(
         "${APP_DIR}/bike_ui/fonts/font_ui_22.c"
         "${APP_DIR}/bike_ui/fonts/font_num_28.c"
         "${APP_DIR}/bike_ui/fonts/font_num_56.c"
+        "${APP_DIR}/bike_ui/fonts/font_num_64.c"
     INCLUDE_DIRS
         "."
         "${APP_DIR}/bike_core/include"

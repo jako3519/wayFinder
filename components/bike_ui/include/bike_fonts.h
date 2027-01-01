@@ -12,6 +12,7 @@ LV_FONT_DECLARE(font_ui_16);
 LV_FONT_DECLARE(font_ui_22);
 LV_FONT_DECLARE(font_num_28);
 LV_FONT_DECLARE(font_num_56);
+LV_FONT_DECLARE(font_num_64);
 
 #ifdef __cplusplus
 }

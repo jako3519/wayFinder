@@ -16,3 +16,4 @@ gen 16 Inter-SemiBold.ttf font_ui_16
 gen 22 Inter-SemiBold.ttf font_ui_22
 gen 28 Inter-Bold.ttf font_num_28
 gen 56 Inter-Bold.ttf font_num_56
+gen 64 Inter-Bold.ttf font_num_64

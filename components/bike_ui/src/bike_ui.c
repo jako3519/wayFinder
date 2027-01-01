@@ -18,18 +18,18 @@
 #include "libs/lodepng/lodepng.h"
 #endif
 
-#define COL_BG lv_color_hex(0x10151E)
-#define COL_BG2 lv_color_hex(0x0B1018)
-#define COL_PANEL lv_color_hex(0x1A2332)
-#define COL_FG lv_color_hex(0xF4F7FB)
-#define COL_MUTED lv_color_hex(0x8E99AB)
-#define COL_OK lv_color_hex(0x3DDC84)
+#define COL_BG lv_color_hex(0x0C1016)
+#define COL_BG2 lv_color_hex(0x080B10)
+#define COL_PANEL lv_color_hex(0x161D28)
+#define COL_FG lv_color_hex(0xF7F8FA)
+#define COL_MUTED lv_color_hex(0x8B95A5)
+#define COL_OK lv_color_hex(0x7DDB8A)
 #define COL_BAD lv_color_hex(0xFF6B6B)
-#define COL_HR lv_color_hex(0xE08989)
-#define COL_ROUTE lv_color_hex(0x8ED0FF)
-#define COL_RIDER lv_color_hex(0xFFD24A)
-#define COL_BANNER lv_color_hex(0x1C6FBF)
-#define COL_LINE lv_color_hex(0x2A3548)
+#define COL_HR lv_color_hex(0xE39A9C)
+#define COL_ROUTE lv_color_hex(0x9AD4FF)
+#define COL_RIDER lv_color_hex(0xF0C43A)
+#define COL_BANNER lv_color_hex(0x5B9EC4)
+#define COL_LINE lv_color_hex(0x2A3342)
 
 #define MAP_RIDE_W 224
 #define MAP_RIDE_H 148
@@ -48,6 +48,7 @@ static lv_obj_t *lbl_clock;
 static lv_obj_t *batt_fill;
 static lv_obj_t *lbl_batt;
 static lv_obj_t *lbl_speed;
+static lv_obj_t *lbl_unit;
 static lv_obj_t *lbl_hr;
 static lv_obj_t *lbl_dist;
 static lv_obj_t *lbl_time;
@@ -286,6 +287,7 @@ static void add_status_bar(lv_obj_t *scr, lv_obj_t **gps, lv_obj_t **clock, lv_o
 
     *batt = make_label(scr, &font_ui_12, COL_MUTED);
     lv_obj_align(*batt, LV_ALIGN_TOP_RIGHT, -40, 7);
+    lv_obj_add_flag(*batt, LV_OBJ_FLAG_HIDDEN);
 }
 
 #define ARROW_PX 26
@@ -386,20 +388,22 @@ static lv_obj_t *make_banner(lv_obj_t *parent, lv_obj_t **arrow, void **arrow_bu
     lv_obj_set_size(b, 228, 34);
     lv_obj_align(b, LV_ALIGN_TOP_MID, 0, y);
     lv_obj_set_style_bg_color(b, COL_BANNER, 0);
-    lv_obj_set_style_bg_opa(b, LV_OPA_80, 0);
-    lv_obj_set_style_radius(b, 14, 0);
+    lv_obj_set_style_bg_opa(b, LV_OPA_70, 0);
+    lv_obj_set_style_radius(b, 16, 0);
     lv_obj_set_style_border_width(b, 0, 0);
     lv_obj_set_style_pad_all(b, 0, 0);
     lv_obj_clear_flag(b, LV_OBJ_FLAG_SCROLLABLE);
 
     *arrow = make_arrow_canvas(b, arrow_buf);
     draw_turn_arrow(*arrow, BIKE_TURN_NONE);
+    lv_obj_add_flag(*arrow, LV_OBJ_FLAG_HIDDEN);
 
     *label = make_label(b, &font_ui_12, COL_FG);
     lv_label_set_text(*label, "INGEN RUTE");
     lv_label_set_long_mode(*label, LV_LABEL_LONG_DOT);
-    lv_obj_set_width(*label, 190);
-    lv_obj_align(*label, LV_ALIGN_LEFT_MID, 34, 0);
+    lv_obj_set_width(*label, 216);
+    lv_obj_set_style_text_align(*label, LV_TEXT_ALIGN_CENTER, 0);
+    lv_obj_align(*label, LV_ALIGN_CENTER, 0, 0);
     return b;
 }
 
@@ -480,12 +484,12 @@ static void build_ride(void)
     lv_label_set_text(fart, "FART");
     lv_obj_align(fart, LV_ALIGN_TOP_LEFT, 14, 184);
 
-    lbl_speed = make_label(scr_ride, &font_num_56, COL_FG);
-    lv_obj_align(lbl_speed, LV_ALIGN_TOP_LEFT, 12, 196);
+    lbl_speed = make_label(scr_ride, &font_num_64, COL_FG);
+    lv_obj_align(lbl_speed, LV_ALIGN_TOP_LEFT, 10, 190);
 
-    lv_obj_t *unit = make_label(scr_ride, &font_ui_14, COL_MUTED);
-    lv_label_set_text(unit, "km/t");
-    lv_obj_align(unit, LV_ALIGN_TOP_LEFT, 128, 228);
+    lbl_unit = make_label(scr_ride, &font_ui_14, COL_MUTED);
+    lv_label_set_text(lbl_unit, "km/t");
+    lv_obj_align(lbl_unit, LV_ALIGN_TOP_LEFT, 148, 228);
 
     lv_obj_t *puls = make_label(scr_ride, &font_ui_12, COL_MUTED);
     lv_label_set_text(puls, "PULS");
@@ -512,7 +516,7 @@ static void build_ride(void)
     lv_label_set_text(tid_l, "TID");
     lv_obj_align(tid_l, LV_ALIGN_TOP_RIGHT, -16, 270);
     lbl_time = make_label(scr_ride, &font_ui_22, COL_FG);
-    lv_obj_align(lbl_time, LV_ALIGN_TOP_RIGHT, -16, 286);
+    lv_obj_align(lbl_time, LV_ALIGN_TOP_RIGHT, -14, 286);
 
     lbl_rec_state = make_label(scr_ride, &font_ui_12, COL_RIDER);
     lv_obj_align(lbl_rec_state, LV_ALIGN_TOP_MID, 0, 292);
@@ -621,7 +625,12 @@ static void draw_map_on(lv_obj_t *canvas, int mw, int mh, bike_app_t *app)
                         continue;
                     }
                     const uint8_t *p = rgb + (py * tw + px) * 3;
-                    lv_canvas_set_px(canvas, dx, dy, lv_color_make(p[0], p[1], p[2]), LV_OPA_COVER);
+                    /* Darken the offline map toward the navy ride-screen palette. */
+                    int y = (p[0] * 3 + p[1] * 6 + p[2]) / 10;
+                    uint8_t nr = (uint8_t)(12 + y * 34 / 100);
+                    uint8_t ng = (uint8_t)(18 + y * 42 / 100);
+                    uint8_t nb = (uint8_t)(30 + y * 52 / 100);
+                    lv_canvas_set_px(canvas, dx, dy, lv_color_make(nr, ng, nb), LV_OPA_COVER);
                 }
             }
         }
@@ -633,7 +642,7 @@ static void draw_map_on(lv_obj_t *canvas, int mw, int mh, bike_app_t *app)
         lv_draw_line_dsc_t line;
         lv_draw_line_dsc_init(&line);
         line.color = COL_ROUTE;
-        line.width = 4;
+        line.width = 6;
         line.opa = LV_OPA_COVER;
         line.round_start = 1;
         line.round_end = 1;
@@ -771,10 +780,16 @@ static void refresh_banner(bike_app_t *app, lv_obj_t *arrow, bike_turn_t *shown,
     }
     const char *street = street_for_turn(app);
     const char *where = street != NULL ? street : bike_turn_label(app->nav.next_turn);
+    const char *arrow_txt = "->";
+    if (app->nav.next_turn == BIKE_TURN_LEFT || app->nav.next_turn == BIKE_TURN_SLIGHT_LEFT) {
+        arrow_txt = "<-";
+    } else if (app->nav.next_turn == BIKE_TURN_UTURN) {
+        arrow_txt = "U";
+    }
     if (app->nav.next_turn_m >= 1000.0) {
-        snprintf(buf, sizeof(buf), "OM %.1f km   %s", app->nav.next_turn_m / 1000.0, where);
+        snprintf(buf, sizeof(buf), "OM %.1f km %s %s", app->nav.next_turn_m / 1000.0, arrow_txt, where);
     } else {
-        snprintf(buf, sizeof(buf), "OM %.0f m   %s", app->nav.next_turn_m, where);
+        snprintf(buf, sizeof(buf), "OM %.0f m %s %s", app->nav.next_turn_m, arrow_txt, where);
     }
     lv_label_set_text(label, buf);
 }
@@ -815,6 +830,8 @@ void bike_ui_refresh(bike_app_t *app)
 
     snprintf(buf, sizeof(buf), "%.1f", app->ride.speed_kmh);
     lv_label_set_text(lbl_speed, buf);
+    lv_obj_update_layout(lbl_speed);
+    lv_obj_align(lbl_unit, LV_ALIGN_TOP_LEFT, 12 + lv_obj_get_width(lbl_speed) + 4, 230);
     snprintf(buf, sizeof(buf), "%.2f km", app->ride.distance_m / 1000.0);
     lv_label_set_text(lbl_dist, buf);
     fmt_hms(buf, sizeof(buf), bike_ride_elapsed_s(&app->ride, bike_board_millis()));

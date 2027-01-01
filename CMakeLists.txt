@@ -81,6 +81,7 @@ add_executable(bike_sim
     components/bike_ui/fonts/font_ui_22.c
     components/bike_ui/fonts/font_num_28.c
     components/bike_ui/fonts/font_num_56.c
+    components/bike_ui/fonts/font_num_64.c
 )
 target_include_directories(bike_sim PRIVATE
     components/bike_core/include
