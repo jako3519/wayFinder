@@ -11,7 +11,7 @@ Skærmbilleder fra simulatoren:
 ## Hvad der virker
 
 - Simulator 240×320 med mus som touch, piletaster eller A/D til skærmskift, og GPX-afspilning.
-- Offlinekort fra `tiles/{z}/{x}/{y}.png`. Aarhus-fliser ligger i repoet.
+- Offlinekort fra `tiles/{z}/{x}/{y}.png`. Aarhus-fliser ligger i repoet og er tegnet i en mørk, anti-aliaset stil fra OSM-data. Gadenavne tegnes opret på enheden, så kortet kan stå nord-op eller kurs-op.
 - Turn-by-turn: næste sving, afstand til sving, gadenavn når `roads.txt` ligger klar, resterende distance, ETA og “uden for rute” ved mere end 45 m.
 - Optagelse til GPX med start, pause, stop og lap. Filen kan uploades til Garmin Connect eller Strava.
 - Simulatoren viser falske puls-, kadence- og effektsensorer.
@@ -116,7 +116,7 @@ Du kan også importere en GPX-fil på fanen **Rute** og sende den på samme måd
 
 ## Kort til andre områder
 
-Skriptet henter **ikke** fliser fra `tile.openstreetmap.org`. OSM’s tile policy forbyder bulk-download og offline-prefetch derfra. I stedet hentes OSM-data og tegnes lokalt.
+Skriptet henter **ikke** fliser fra `tile.openstreetmap.org`. OSM’s tile policy forbyder bulk-download og offline-prefetch derfra. I stedet hentes OSM-data og tegnes lokalt i en mørk, anti-aliaset stil med vand, parker og veje. Gadenavne lægges på opret, når kortet vises.
 
 ```bash
 python3 -m pip install pillow

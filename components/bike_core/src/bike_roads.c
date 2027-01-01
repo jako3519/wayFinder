@@ -159,3 +159,60 @@ const char *bike_roads_nearest(double lat_deg, double lon_deg, double max_m)
     }
     return g_names[best_name].name;
 }
+
+int bike_roads_nearby_labels(double lat_deg, double lon_deg, double radius_m, const char **names,
+                             double *lats, double *lons, int max_out)
+{
+    if (g_segs == NULL || names == NULL || lats == NULL || lons == NULL || max_out <= 0) {
+        return 0;
+    }
+    if (max_out > 12) {
+        max_out = 12;
+    }
+
+    static double best_d[ROADS_MAX_NAMES];
+    static int best_seg[ROADS_MAX_NAMES];
+    for (int n = 0; n < g_name_count; n++) {
+        best_d[n] = radius_m;
+        best_seg[n] = -1;
+    }
+    for (int i = 0; i < g_seg_count; i++) {
+        int n = g_segs[i].name;
+        double d = seg_dist_m(lat_deg, lon_deg, &g_segs[i]);
+        if (d < best_d[n]) {
+            best_d[n] = d;
+            best_seg[n] = i;
+        }
+    }
+
+    int chosen_seg[12];
+    double chosen_d[12];
+    int count = 0;
+    for (int n = 0; n < g_name_count; n++) {
+        if (best_seg[n] < 0) {
+            continue;
+        }
+        int slot = count;
+        if (count < max_out) {
+            count++;
+        } else if (best_d[n] >= chosen_d[max_out - 1]) {
+            continue;
+        } else {
+            slot = max_out - 1;
+        }
+        while (slot > 0 && best_d[n] < chosen_d[slot - 1]) {
+            chosen_d[slot] = chosen_d[slot - 1];
+            chosen_seg[slot] = chosen_seg[slot - 1];
+            slot--;
+        }
+        chosen_d[slot] = best_d[n];
+        chosen_seg[slot] = best_seg[n];
+    }
+    for (int i = 0; i < count; i++) {
+        const road_seg_t *s = &g_segs[chosen_seg[i]];
+        names[i] = g_names[s->name].name;
+        lats[i] = 0.5 * (s->lat1 + s->lat2);
+        lons[i] = 0.5 * (s->lon1 + s->lon2);
+    }
+    return count;
+}

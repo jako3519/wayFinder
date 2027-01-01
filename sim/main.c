@@ -19,7 +19,7 @@ extern void bike_sim_board_start(void);
 static void usage(const char *argv0)
 {
     printf("Usage: %s [--gpx PATH] [--speed FACTOR] [--tiles DIR] [--rides DIR]\n"
-           "          [--tcp-port PORT] [--headless] [--screenshot-dir DIR] [--frames N]\n",
+           "          [--tcp-port PORT] [--seek SEC] [--headless] [--screenshot-dir DIR] [--frames N]\n",
            argv0);
 }
 
@@ -60,6 +60,7 @@ int main(int argc, char **argv)
     int tcp_port = 8765;
     bool headless = false;
     int frames = 0;
+    double seek_s = -1.0;
 
     for (int i = 1; i < argc; i++) {
         if (strcmp(argv[i], "--gpx") == 0 && i + 1 < argc) {
@@ -76,6 +77,8 @@ int main(int argc, char **argv)
             headless = true;
         } else if (strcmp(argv[i], "--screenshot-dir") == 0 && i + 1 < argc) {
             shot_dir = argv[++i];
+        } else if (strcmp(argv[i], "--seek") == 0 && i + 1 < argc) {
+            seek_s = atof(argv[++i]);
         } else if (strcmp(argv[i], "--frames") == 0 && i + 1 < argc) {
             frames = atoi(argv[++i]);
         } else if (strcmp(argv[i], "--help") == 0) {
@@ -100,7 +103,9 @@ int main(int argc, char **argv)
     lv_sdl_mouse_create();
 
     bike_sim_board_start();
-    if (shot_dir) {
+    if (seek_s >= 0.0) {
+        bike_sim_seek_seconds(seek_s);
+    } else if (shot_dir) {
         /* Land near the first turn so the banner shows a nearby maneuver. */
         bike_sim_seek_seconds(328.0);
     }

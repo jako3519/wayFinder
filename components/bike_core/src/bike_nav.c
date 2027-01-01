@@ -38,6 +38,9 @@ static bike_turn_t classify_turn(double delta)
     if (a > 150.0) {
         return BIKE_TURN_UTURN;
     }
+    if (a >= 110.0) {
+        return delta > 0 ? BIKE_TURN_SHARP_RIGHT : BIKE_TURN_SHARP_LEFT;
+    }
     if (a < 55.0) {
         return delta > 0 ? BIKE_TURN_SLIGHT_RIGHT : BIKE_TURN_SLIGHT_LEFT;
     }
@@ -125,8 +128,14 @@ const char *bike_turn_label(bike_turn_t turn)
         return "Hold venstre";
     case BIKE_TURN_SLIGHT_RIGHT:
         return "Hold højre";
+    case BIKE_TURN_SHARP_LEFT:
+        return "Skarpt venstre";
+    case BIKE_TURN_SHARP_RIGHT:
+        return "Skarpt højre";
     case BIKE_TURN_UTURN:
         return "Vend om";
+    case BIKE_TURN_ROUNDABOUT:
+        return "Rundkørsel";
     case BIKE_TURN_ARRIVE:
         return "Mål";
     default:

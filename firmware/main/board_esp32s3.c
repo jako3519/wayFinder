@@ -195,8 +195,9 @@ bool bike_board_tile_read(int z, int x, int y, uint8_t *buf, size_t buf_len, siz
         return false;
     }
     *got = fread(buf, 1, buf_len, f);
+    int extra = fgetc(f);
     fclose(f);
-    return *got > 0;
+    return *got > 0 && extra == EOF;
 }
 
 bool bike_board_ride_open(const char *filename)

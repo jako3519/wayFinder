@@ -75,11 +75,14 @@ add_executable(bike_sim
     sim/main.c
     sim/board_sim.c
     components/bike_ui/src/bike_ui.c
+    components/bike_ui/src/bike_map.c
     components/bike_ui/fonts/font_ui_12.c
     components/bike_ui/fonts/font_ui_14.c
     components/bike_ui/fonts/font_ui_16.c
+    components/bike_ui/fonts/font_ui_18.c
     components/bike_ui/fonts/font_ui_22.c
     components/bike_ui/fonts/font_num_28.c
+    components/bike_ui/fonts/font_num_42.c
     components/bike_ui/fonts/font_num_56.c
     components/bike_ui/fonts/font_num_64.c
 )
