@@ -23,6 +23,6 @@ void app_main(void)
         bike_app_tick(&app);
         bike_ui_refresh(&app);
         lv_timer_handler();
-        vTaskDelay(pdMS_TO_TICKS(10));
+        vTaskDelay(pdMS_TO_TICKS(app.ui.spare ? 200 : 10));
     }
 }

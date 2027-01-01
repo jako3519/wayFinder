@@ -11,9 +11,12 @@ extern "C" {
 #endif
 
 void bike_map_draw(lv_obj_t *canvas, int mw, int mh, bike_app_t *app, int zoom, bool heading_up);
+void bike_map_draw_junction(lv_obj_t *canvas, int mw, int mh, bike_app_t *app, bool heading_up);
 void bike_map_invalidate(void);
 uint32_t bike_map_last_draw_us(void);
 bool bike_map_heading_settling(void);
+float bike_map_mpp(void);
+float bike_map_north_deg(bool heading_up, float course_deg);
 
 #ifdef __cplusplus
 }

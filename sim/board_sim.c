@@ -333,9 +333,21 @@ bool bike_board_link_has_client(void)
     return g_client != INVALID_SOCKET;
 }
 
+static bool g_power_save;
+
 void bike_board_set_backlight(uint8_t percent)
 {
     (void)percent;
+}
+
+void bike_board_set_power_save(bool enable)
+{
+    g_power_save = enable;
+}
+
+bool bike_board_power_save(void)
+{
+    return g_power_save;
 }
 
 bool bike_board_config_load(uint8_t *buf, size_t buf_len, size_t *got)

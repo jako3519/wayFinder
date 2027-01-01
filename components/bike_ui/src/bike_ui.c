@@ -7,7 +7,6 @@
 #include "bike_map.h"
 #include "bike_roads.h"
 #include "bike_theme.h"
-#include "bike_tiles.h"
 
 #include "lvgl.h"
 
@@ -20,93 +19,111 @@
 #include <stdlib.h>
 #include <string.h>
 
-#define MAP_RIDE_W BIKE_MAP_RIDE_W
-#define MAP_NAV_W BIKE_MAP_NAV_W
-#define MAP_NAV_H BIKE_MAP_NAV_H
-#define GPS_PX BIKE_GPS_PX
-#define BANNER_ICON BIKE_BANNER_ICON
-#define BANNER_H BIKE_BANNER_H
-
 static bike_app_t *g_app;
 static lv_obj_t *scr_ride;
-static lv_obj_t *scr_nav;
+static lv_obj_t *scr_menu;
+static lv_obj_t *scr_picker;
 static lv_obj_t *scr_sens;
-static lv_obj_t *scr_set;
-static lv_obj_t *ride_menu;
-static lv_obj_t *field_picker;
-static lv_obj_t *fields_page;
-#ifdef BIKE_SIM_DEMO
-static lv_obj_t *demo_btn;
-static lv_obj_t *demo_lbl;
-#endif
-
+static lv_obj_t *scr_spec;
+static lv_obj_t *status;
 static lv_obj_t *gps_icon;
 static void *gps_icon_buf;
 static lv_obj_t *lbl_clock;
 static lv_obj_t *batt_body;
 static lv_obj_t *batt_fill;
 static lv_obj_t *batt_nub;
-static lv_obj_t *lbl_menu_stats;
-static lv_obj_t *rec_dot;
-static lv_obj_t *lbl_rec_state;
-
-static lv_obj_t *banner;
-static lv_obj_t *banner_icon;
-static void *banner_icon_buf;
-static lv_obj_t *lbl_banner_dist;
-static lv_obj_t *lbl_banner_street;
-static bike_turn_t shown_turn = BIKE_TURN_ARRIVE;
+static lv_obj_t *eco_icon;
+static void *eco_icon_buf;
 static lv_obj_t *map_canvas;
 static void *map_buf;
-static int map_ride_h = 124;
-
+static int map_h = 250;
+static lv_obj_t *compass_btn;
+static lv_obj_t *compass_n;
+static lv_obj_t *menu_btn;
+static lv_obj_t *scale_lbl;
+static lv_obj_t *scale_bar;
+static lv_obj_t *metrics;
+static lv_obj_t *slot_box[BIKE_FIELD_SLOTS];
+static lv_obj_t *slot_cap[BIKE_FIELD_SLOTS];
+static lv_obj_t *slot_val[BIKE_FIELD_SLOTS];
+static lv_obj_t *slot_unit[BIKE_FIELD_SLOTS];
+static lv_obj_t *single_box;
+static lv_obj_t *single_cap;
+static lv_obj_t *single_val;
+static lv_obj_t *single_unit;
+static lv_obj_t *speed_pill;
+static lv_obj_t *pill_cap;
+static lv_obj_t *pill_val;
+static lv_obj_t *pill_unit;
+static lv_obj_t *dots[6];
 static lv_obj_t *nav_banner;
 static lv_obj_t *nav_icon;
 static void *nav_icon_buf;
 static lv_obj_t *lbl_nav_dist;
 static lv_obj_t *lbl_nav_street;
-static bike_turn_t shown_nav_turn = BIKE_TURN_ARRIVE;
-static lv_obj_t *nav_canvas;
-static void *nav_buf;
-static lv_obj_t *lbl_remain;
-static lv_obj_t *lbl_eta;
-static lv_obj_t *lbl_off;
-
+static lv_obj_t *popup;
+static lv_obj_t *popup_tile;
+static lv_obj_t *popup_icon;
+static void *popup_icon_buf;
+static lv_obj_t *lbl_pop_dist;
+static lv_obj_t *lbl_pop_street;
+static lv_obj_t *pop_track;
+static lv_obj_t *pop_fill;
+static lv_obj_t *zoom_map;
+static void *zoom_buf;
+static lv_obj_t *zoom_badge;
+static lv_obj_t *zoom_scale;
+static lv_obj_t *tur_scrim;
+static lv_obj_t *tur_sheet;
+static lv_obj_t *lbl_tur_time;
+static lv_obj_t *tur_rec_dot;
+static lv_obj_t *menu_rows[7];
+static lv_obj_t *menu_vals[7];
+static lv_obj_t *spare_switch;
+static lv_obj_t *spare_knob;
+static lv_obj_t *picker_rows[BIKE_FIELD_COUNT];
+static lv_obj_t *picker_checks[BIKE_FIELD_COUNT];
+static lv_obj_t *picker_sub;
+static lv_obj_t *menu_rec_dot;
 static lv_obj_t *lbl_sens_hr;
 static lv_obj_t *lbl_sens_cad;
 static lv_obj_t *lbl_sens_pwr;
-static lv_obj_t *lbl_sens_state;
-static lv_obj_t *lbl_set_light;
-static lv_obj_t *lbl_set_dim;
-static lv_obj_t *lbl_set_pause;
-static lv_obj_t *lbl_set_ble;
-static lv_obj_t *lbl_set_batt;
-static lv_obj_t *lbl_set_map;
-static lv_obj_t *lbl_set_layout;
+static void *spec_leaf_buf;
+static lv_obj_t *menu_leaf;
+static void *menu_leaf_buf;
+#ifdef BIKE_SIM_DEMO
+static lv_obj_t *demo_btn;
+static lv_obj_t *demo_lbl;
+#endif
 
-static lv_obj_t *slot_box[BIKE_FIELD_SLOTS];
-static lv_obj_t *slot_cap[BIKE_FIELD_SLOTS];
-static lv_obj_t *slot_val[BIKE_FIELD_SLOTS];
-static lv_obj_t *slot_unit[BIKE_FIELD_SLOTS];
-static lv_obj_t *metrics;
-static lv_obj_t *tur_btn;
-static uint8_t shown_layout;
+static uint8_t shown_layout = 255;
 static uint8_t shown_slots[BIKE_FIELD_SLOTS];
+static bool shown_spare;
 static int picker_slot = -1;
-static bool fields_page_open;
-static bool ignore_release;
-
-static lv_point_t swipe_start;
-static bool swipe_tracking;
 static bool menu_open;
-static int g_ride_zoom = 15;
-static int g_nav_zoom = 14;
+static bool tur_open;
+static bool picker_open;
+static bool sens_open;
+static bool spec_open;
 static bool g_heading_up = true;
-static bike_screen_t shown_screen = BIKE_SCREEN_COUNT;
+static int g_ride_zoom = 15;
+static bike_turn_t shown_turn = BIKE_TURN_ARRIVE;
+static bike_turn_t shown_pop_turn = BIKE_TURN_ARRIVE;
 static double last_map_lat, last_map_lon;
 static float last_map_course;
 static int last_map_zoom;
 static size_t last_route_count;
+static uint32_t last_map_ms;
+static uint32_t last_ui_ms;
+static bool force_popup;
+static bool force_zoom;
+static bool force_banner;
+static bool demo_visible = true;
+static lv_point_t swipe_start;
+static bool swipe_tracking;
+static bool ignore_release;
+
+static const uint8_t k_cycle[] = {BIKE_LAYOUT_MAP, 6, 4, 2, 1, BIKE_LAYOUT_MAP_SPEED};
 
 static void persist_ui(void)
 {
@@ -118,17 +135,6 @@ static void persist_ui(void)
     if (bike_ui_config_pack(&g_app->ui, packed, sizeof(packed)) == BIKE_UI_CONFIG_BYTES) {
         bike_board_config_save(packed, BIKE_UI_CONFIG_BYTES);
     }
-}
-
-static void style_screen(lv_obj_t *scr)
-{
-    lv_obj_set_style_bg_color(scr, COL_BG, 0);
-    lv_obj_set_style_bg_grad_color(scr, COL_BG2, 0);
-    lv_obj_set_style_bg_grad_dir(scr, LV_GRAD_DIR_VER, 0);
-    lv_obj_set_style_bg_opa(scr, LV_OPA_COVER, 0);
-    lv_obj_set_style_text_color(scr, COL_FG, 0);
-    lv_obj_set_style_pad_all(scr, 0, 0);
-    lv_obj_clear_flag(scr, LV_OBJ_FLAG_SCROLLABLE);
 }
 
 static void pass_touch(lv_obj_t *obj)
@@ -145,258 +151,28 @@ static lv_obj_t *make_label(lv_obj_t *parent, const lv_font_t *font, lv_color_t 
     return l;
 }
 
-static void set_menu_open(bool open)
+static void style_card(lv_obj_t *card, int radius)
 {
-    menu_open = open;
-    if (ride_menu == NULL) {
-        return;
-    }
-    if (open) {
-        lv_obj_clear_flag(ride_menu, LV_OBJ_FLAG_HIDDEN);
-        lv_obj_move_foreground(ride_menu);
-        lv_obj_set_y(ride_menu, 320);
-        lv_anim_t a;
-        lv_anim_init(&a);
-        lv_anim_set_var(&a, ride_menu);
-        lv_anim_set_values(&a, 320, 164);
-        lv_anim_set_duration(&a, 180);
-        lv_anim_set_path_cb(&a, lv_anim_path_ease_out);
-        lv_anim_set_exec_cb(&a, (lv_anim_exec_xcb_t)lv_obj_set_y);
-        lv_anim_start(&a);
-    } else {
-        lv_obj_add_flag(ride_menu, LV_OBJ_FLAG_HIDDEN);
-    }
+    bool save = bike_theme_saving();
+    lv_obj_set_style_bg_color(card, lv_color_hex(save ? BIKE_HEX_SAVE_CARD : BIKE_HEX_CARD_TOP), 0);
+    lv_obj_set_style_bg_grad_color(card, lv_color_hex(save ? BIKE_HEX_SAVE_CARD : BIKE_HEX_CARD_BOT), 0);
+    lv_obj_set_style_bg_grad_dir(card, LV_GRAD_DIR_VER, 0);
+    lv_obj_set_style_bg_opa(card, LV_OPA_COVER, 0);
+    lv_obj_set_style_border_color(card, lv_color_hex(save ? BIKE_HEX_SAVE_BORDER : BIKE_HEX_BORDER), 0);
+    lv_obj_set_style_border_width(card, 1, 0);
+    lv_obj_set_style_radius(card, radius, 0);
+    lv_obj_set_style_pad_all(card, 0, 0);
+    lv_obj_set_style_shadow_width(card, 0, 0);
+    lv_obj_clear_flag(card, LV_OBJ_FLAG_SCROLLABLE);
 }
 
-void bike_ui_set_ride_menu(bool open)
+static void style_screen(lv_obj_t *scr)
 {
-    set_menu_open(open);
-}
-
-static void set_picker_open(bool open)
-{
-    if (field_picker == NULL) {
-        return;
-    }
-    if (open) {
-        lv_obj_clear_flag(field_picker, LV_OBJ_FLAG_HIDDEN);
-        lv_obj_move_foreground(field_picker);
-    } else {
-        lv_obj_add_flag(field_picker, LV_OBJ_FLAG_HIDDEN);
-        picker_slot = -1;
-    }
-}
-
-static void set_fields_page(bool open);
-
-void bike_ui_set_fields_page(bool open)
-{
-    set_fields_page(open);
-}
-
-static void layout_ride_fields(void);
-static void fit_slot_value(int i);
-
-static void on_press(lv_event_t *e)
-{
-    lv_event_code_t code = lv_event_get_code(e);
-    lv_indev_t *indev = lv_indev_active();
-    if (indev == NULL || g_app == NULL) {
-        return;
-    }
-    lv_point_t p;
-    lv_indev_get_point(indev, &p);
-    if (code == LV_EVENT_PRESSED) {
-        swipe_start = p;
-        swipe_tracking = true;
-        ignore_release = false;
-        bike_power_activity(&g_app->power, bike_board_millis());
-    } else if (code == LV_EVENT_RELEASED && swipe_tracking) {
-        int dx = p.x - swipe_start.x;
-        int dy = p.y - swipe_start.y;
-        swipe_tracking = false;
-        if (ignore_release) {
-            ignore_release = false;
-            return;
-        }
-        if (field_picker && !lv_obj_has_flag(field_picker, LV_OBJ_FLAG_HIDDEN)) {
-            return;
-        }
-        if (fields_page_open) {
-            return;
-        }
-        if (menu_open && dy > 30) {
-            set_menu_open(false);
-            return;
-        }
-        if (!menu_open && dy < -40 && abs(dy) > abs(dx) && g_app->screen == BIKE_SCREEN_RIDE) {
-            set_menu_open(true);
-            return;
-        }
-        if (menu_open) {
-            return;
-        }
-        if (abs(dx) < 12 && abs(dy) < 12 && g_app->screen == BIKE_SCREEN_RIDE && p.y > 24 &&
-            p.y < 24 + map_ride_h) {
-            g_ride_zoom = (g_ride_zoom == 15) ? 14 : 15;
-            bike_map_invalidate();
-            return;
-        }
-        if (abs(dx) < 12 && abs(dy) < 12 && g_app->screen == BIKE_SCREEN_NAV && p.y > 28 && p.y < 250) {
-            g_nav_zoom = (g_nav_zoom == 14) ? 15 : 14;
-            bike_map_invalidate();
-            return;
-        }
-        if (dx < -40) {
-            bike_app_next_screen(g_app);
-        } else if (dx > 40) {
-            bike_app_prev_screen(g_app);
-        }
-    }
-}
-
-static void bind_input(lv_obj_t *scr)
-{
-    lv_obj_add_event_cb(scr, on_press, LV_EVENT_PRESSED, NULL);
-    lv_obj_add_event_cb(scr, on_press, LV_EVENT_RELEASED, NULL);
-}
-
-#ifdef BIKE_SIM_DEMO
-static void btn_demo_cb(lv_event_t *e)
-{
-    (void)e;
-    if (g_app) {
-        bike_sim_demo_toggle(g_app);
-        bike_map_invalidate();
-    }
-}
-#endif
-
-static void btn_rec_cb(lv_event_t *e)
-{
-    (void)e;
-    if (g_app) {
-        bike_app_toggle_record(g_app);
-    }
-}
-
-static void btn_pause_cb(lv_event_t *e)
-{
-    (void)e;
-    if (g_app) {
-        bike_app_toggle_pause(g_app);
-    }
-}
-
-static void btn_lap_cb(lv_event_t *e)
-{
-    (void)e;
-    if (g_app) {
-        bike_app_lap(g_app);
-    }
-}
-
-static void btn_close_menu_cb(lv_event_t *e)
-{
-    (void)e;
-    set_menu_open(false);
-}
-
-static void btn_open_menu_cb(lv_event_t *e)
-{
-    (void)e;
-    set_menu_open(true);
-}
-
-static void btn_scan_cb(lv_event_t *e)
-{
-    (void)e;
-    if (g_app) {
-        g_app->sensors.scanning = !g_app->sensors.scanning;
-        bike_board_sensors_scan(g_app->sensors.scanning);
-    }
-}
-
-static void btn_bright_cb(lv_event_t *e)
-{
-    (void)e;
-    if (g_app == NULL) {
-        return;
-    }
-    if (g_app->power.backlight >= 100) {
-        g_app->power.backlight = 30;
-    } else {
-        g_app->power.backlight = (uint8_t)(g_app->power.backlight + 20);
-    }
-    bike_power_activity(&g_app->power, bike_board_millis());
-}
-
-static void btn_wake_cb(lv_event_t *e)
-{
-    (void)e;
-    if (g_app == NULL) {
-        return;
-    }
-    bike_ble_session_wake(&g_app->ble, bike_board_millis());
-    bike_board_link_set_awake(true);
-    bike_power_activity(&g_app->power, bike_board_millis());
-}
-
-static void btn_map_cb(lv_event_t *e)
-{
-    (void)e;
-    g_heading_up = !g_heading_up;
-    persist_ui();
-    bike_map_invalidate();
-    if (g_app) {
-        bike_power_activity(&g_app->power, bike_board_millis());
-    }
-}
-
-static void btn_fields_cb(lv_event_t *e)
-{
-    (void)e;
-    set_fields_page(true);
-}
-
-static void btn_fields_back_cb(lv_event_t *e)
-{
-    (void)e;
-    set_fields_page(false);
-}
-
-static void btn_layout_cb(lv_event_t *e)
-{
-    uint8_t layout = (uint8_t)(uintptr_t)lv_event_get_user_data(e);
-    if (g_app == NULL) {
-        return;
-    }
-    bike_ui_config_set_layout(&g_app->ui, layout);
-    persist_ui();
-    layout_ride_fields();
-    if (lbl_set_layout) {
-        char buf[8];
-        snprintf(buf, sizeof(buf), "%u", g_app->ui.layout);
-        lv_label_set_text(lbl_set_layout, buf);
-    }
-}
-
-static lv_obj_t *make_btn(lv_obj_t *parent, const char *txt, lv_event_cb_t cb)
-{
-    lv_obj_t *b = lv_button_create(parent);
-    lv_obj_set_style_bg_color(b, COL_CARD2, 0);
-    lv_obj_set_style_bg_opa(b, LV_OPA_80, 0);
-    lv_obj_set_style_radius(b, BIKE_BTN_RADIUS, 0);
-    lv_obj_set_style_border_width(b, 0, 0);
-    lv_obj_set_style_shadow_width(b, 0, 0);
-    lv_obj_t *l = lv_label_create(b);
-    lv_label_set_text(l, txt);
-    lv_obj_set_style_text_font(l, &font_ui_14, 0);
-    lv_obj_set_style_text_color(l, COL_FG, 0);
-    lv_obj_center(l);
-    lv_obj_add_event_cb(b, cb, LV_EVENT_CLICKED, NULL);
-    lv_obj_add_flag(b, LV_OBJ_FLAG_EVENT_BUBBLE);
-    return b;
+    lv_obj_set_style_bg_color(scr, COL_BG, 0);
+    lv_obj_set_style_bg_opa(scr, LV_OPA_COVER, 0);
+    lv_obj_set_style_text_color(scr, COL_FG, 0);
+    lv_obj_set_style_pad_all(scr, 0, 0);
+    lv_obj_clear_flag(scr, LV_OBJ_FLAG_SCROLLABLE);
 }
 
 #define ICON_SS 4
@@ -457,39 +233,23 @@ static void hi_arc(uint8_t *hi, int side, float cx, float cy, float r, float a0,
 
 static void hi_head(uint8_t *hi, int side, float tipx, float tipy, float ang, float size, float w)
 {
-    float a1 = ang + 2.55f;
-    float a2 = ang - 2.55f;
-    hi_line(hi, side, tipx, tipy, tipx + cosf(a1) * size, tipy + sinf(a1) * size, w);
-    hi_line(hi, side, tipx, tipy, tipx + cosf(a2) * size, tipy + sinf(a2) * size, w);
+    hi_line(hi, side, tipx, tipy, tipx + cosf(ang + 2.55f) * size, tipy + sinf(ang + 2.55f) * size, w);
+    hi_line(hi, side, tipx, tipy, tipx + cosf(ang - 2.55f) * size, tipy + sinf(ang - 2.55f) * size, w);
 }
 
-static void downsample_icon(lv_obj_t *canvas, int px, int src_px, const uint8_t *hi, lv_color_t color)
+static void downsample_icon(lv_obj_t *canvas, int px, const uint8_t *hi, lv_color_t color)
 {
     lv_canvas_fill_bg(canvas, color, LV_OPA_TRANSP);
     lv_color32_t c32 = lv_color_to_32(color, LV_OPA_COVER);
-    int side = src_px * ICON_SS;
+    int side = px * ICON_SS;
     for (int y = 0; y < px; y++) {
         for (int x = 0; x < px; x++) {
             int sum = 0;
             int n = 0;
-            int x0 = x * src_px / px;
-            int x1 = (x + 1) * src_px / px;
-            int y0 = y * src_px / px;
-            int y1 = (y + 1) * src_px / px;
-            if (x1 <= x0) {
-                x1 = x0 + 1;
-            }
-            if (y1 <= y0) {
-                y1 = y0 + 1;
-            }
-            for (int sy = y0; sy < y1; sy++) {
-                for (int sx = x0; sx < x1; sx++) {
-                    for (int oy = 0; oy < ICON_SS; oy++) {
-                        for (int ox = 0; ox < ICON_SS; ox++) {
-                            sum += hi[((sy * ICON_SS + oy) * side + (sx * ICON_SS + ox)) * 4 + 3];
-                            n++;
-                        }
-                    }
+            for (int oy = 0; oy < ICON_SS; oy++) {
+                for (int ox = 0; ox < ICON_SS; ox++) {
+                    sum += hi[(((y * ICON_SS + oy) * side) + (x * ICON_SS + ox)) * 4 + 3];
+                    n++;
                 }
             }
             uint8_t a = n ? (uint8_t)(sum / n) : 0;
@@ -500,75 +260,66 @@ static void downsample_icon(lv_obj_t *canvas, int px, int src_px, const uint8_t 
     }
 }
 
-static void draw_turn_icon(lv_obj_t *canvas, bike_turn_t turn)
+static lv_obj_t *make_icon_canvas(lv_obj_t *parent, void **buf, int w, int h)
 {
-    const int px = BANNER_ICON;
-    const int side = px * ICON_SS;
+    uint32_t stride = lv_draw_buf_width_to_stride(w, LV_COLOR_FORMAT_ARGB8888);
+    *buf = lv_malloc(stride * h);
+    lv_obj_t *canvas = lv_canvas_create(parent);
+    lv_canvas_set_buffer(canvas, *buf, w, h, LV_COLOR_FORMAT_ARGB8888);
+    lv_obj_clear_flag(canvas, LV_OBJ_FLAG_CLICKABLE);
+    return canvas;
+}
+
+static void draw_leaf_icon(lv_obj_t *canvas, int px, lv_color_t color)
+{
+    int side = px * ICON_SS;
     uint8_t *hi = lv_malloc((size_t)side * (size_t)side * 4);
     if (hi == NULL) {
         return;
     }
     memset(hi, 0, (size_t)side * (size_t)side * 4);
-    float w = 7.6f;
-    float cx = side * 0.50f;
-    float s = (float)side / 128.0f;
-    if (turn == BIKE_TURN_ARRIVE) {
-        hi_line(hi, side, 28 * s, 70 * s, 52 * s, 94 * s, w);
-        hi_line(hi, side, 52 * s, 94 * s, 102 * s, 36 * s, w);
-    } else if (turn == BIKE_TURN_UTURN) {
-        hi_line(hi, side, 84 * s, 112 * s, 84 * s, 52 * s, w);
-        hi_arc(hi, side, 64 * s, 52 * s, 20 * s, 0.0f, -(float)M_PI, w);
-        hi_line(hi, side, 44 * s, 52 * s, 44 * s, 86 * s, w);
-        hi_head(hi, side, 44 * s, 96 * s, 1.5708f, 16 * s, w);
-    } else if (turn == BIKE_TURN_ROUNDABOUT) {
-        hi_arc(hi, side, cx, 62 * s, 24 * s, 0.55f, 5.55f, w);
-        hi_line(hi, side, cx, 112 * s, cx, 86 * s, w);
-        hi_line(hi, side, cx + 16 * s, 46 * s, cx + 30 * s, 32 * s, w);
-        hi_head(hi, side, cx + 34 * s, 28 * s, -0.78f, 14 * s, w);
-    } else if (turn == BIKE_TURN_NONE) {
-        hi_line(hi, side, cx, 112 * s, cx, 34 * s, w);
-        hi_head(hi, side, cx, 26 * s, -1.5708f, 16 * s, w);
-    } else if (turn == BIKE_TURN_LEFT) {
-        hi_line(hi, side, 78 * s, 112 * s, 78 * s, 58 * s, w);
-        hi_line(hi, side, 78 * s, 58 * s, 34 * s, 58 * s, w);
-        hi_head(hi, side, 26 * s, 58 * s, 3.1416f, 16 * s, w);
-    } else if (turn == BIKE_TURN_RIGHT) {
-        hi_line(hi, side, 50 * s, 112 * s, 50 * s, 58 * s, w);
-        hi_line(hi, side, 50 * s, 58 * s, 94 * s, 58 * s, w);
-        hi_head(hi, side, 102 * s, 58 * s, 0.0f, 16 * s, w);
-    } else if (turn == BIKE_TURN_SLIGHT_LEFT) {
-        hi_line(hi, side, 78 * s, 114 * s, 78 * s, 70 * s, w);
-        hi_line(hi, side, 78 * s, 70 * s, 40 * s, 34 * s, w);
-        hi_head(hi, side, 32 * s, 26 * s, -2.40f, 16 * s, w);
-    } else if (turn == BIKE_TURN_SLIGHT_RIGHT) {
-        hi_line(hi, side, 50 * s, 114 * s, 50 * s, 70 * s, w);
-        hi_line(hi, side, 50 * s, 70 * s, 88 * s, 34 * s, w);
-        hi_head(hi, side, 96 * s, 26 * s, -0.74f, 16 * s, w);
-    } else if (turn == BIKE_TURN_SHARP_LEFT) {
-        hi_line(hi, side, 84 * s, 114 * s, 84 * s, 48 * s, w);
-        hi_line(hi, side, 84 * s, 48 * s, 40 * s, 86 * s, w);
-        hi_head(hi, side, 32 * s, 94 * s, 2.40f, 16 * s, w);
-    } else {
-        hi_line(hi, side, 44 * s, 114 * s, 44 * s, 48 * s, w);
-        hi_line(hi, side, 44 * s, 48 * s, 88 * s, 86 * s, w);
-        hi_head(hi, side, 96 * s, 94 * s, 0.74f, 16 * s, w);
-    }
-    downsample_icon(canvas, px, px, hi, COL_FG);
+    float s = (float)side / 16.0f;
+    float w = 1.4f * ICON_SS;
+    hi_arc(hi, side, 8.2f * s, 7.4f * s, 5.2f * s, -2.4f, 0.7f, w);
+    hi_line(hi, side, 3.2f * s, 13.2f * s, 10.4f * s, 5.6f * s, w);
+    downsample_icon(canvas, px, hi, color);
     lv_free(hi);
 }
 
-static uint8_t wifi_bars(bool has_fix, uint8_t satellites)
+static void draw_turn_icon(lv_obj_t *canvas, int px, bike_turn_t turn)
 {
-    if (!has_fix) {
-        return 0;
+    int side = px * ICON_SS;
+    uint8_t *hi = lv_malloc((size_t)side * (size_t)side * 4);
+    if (hi == NULL) {
+        return;
     }
-    if (satellites >= 8) {
-        return 3;
+    memset(hi, 0, (size_t)side * (size_t)side * 4);
+    float w = px * 0.16f * ICON_SS;
+    float s = (float)side / 36.0f;
+    if (turn == BIKE_TURN_LEFT || turn == BIKE_TURN_SLIGHT_LEFT || turn == BIKE_TURN_SHARP_LEFT) {
+        hi_line(hi, side, 22 * s, 30 * s, 22 * s, 16 * s, w);
+        hi_line(hi, side, 22 * s, 16 * s, 10 * s, 16 * s, w);
+        hi_head(hi, side, 7 * s, 16 * s, 3.1416f, 6 * s, w);
+    } else if (turn == BIKE_TURN_UTURN) {
+        hi_line(hi, side, 24 * s, 30 * s, 24 * s, 14 * s, w);
+        hi_arc(hi, side, 18 * s, 14 * s, 6 * s, 0.0f, -(float)M_PI, w);
+        hi_line(hi, side, 12 * s, 14 * s, 12 * s, 24 * s, w);
+        hi_head(hi, side, 12 * s, 28 * s, 1.5708f, 6 * s, w);
+    } else if (turn == BIKE_TURN_ARRIVE) {
+        hi_line(hi, side, 10 * s, 20 * s, 16 * s, 27 * s, w);
+        hi_line(hi, side, 16 * s, 27 * s, 28 * s, 10 * s, w);
+    } else if (turn == BIKE_TURN_NONE) {
+        hi_line(hi, side, 18 * s, 30 * s, 18 * s, 10 * s, w);
+        hi_head(hi, side, 18 * s, 7 * s, -1.5708f, 6 * s, w);
+    } else {
+        /* Right turn, matching the approved popup arrow. */
+        hi_line(hi, side, 12 * s, 30 * s, 12 * s, 16 * s, w);
+        hi_arc(hi, side, 18 * s, 16 * s, 6 * s, 3.1416f, 4.7124f, w);
+        hi_line(hi, side, 18 * s, 10 * s, 26 * s, 10 * s, w);
+        hi_head(hi, side, 29 * s, 10 * s, 0.0f, 6 * s, w);
     }
-    if (satellites >= 5) {
-        return 2;
-    }
-    return 1;
+    downsample_icon(canvas, px, hi, lv_color_hex(0xFFFFFF));
+    lv_free(hi);
 }
 
 static float wifi_arc_cover(float x, float y, float cx, float cy, float r, float half_w, float a0, float a1)
@@ -587,49 +338,38 @@ static float wifi_arc_cover(float x, float y, float cx, float cy, float r, float
     if (ang >= a0 && ang <= a1) {
         return radial;
     }
-    float ex0 = cx + cosf(a0) * r;
-    float ey0 = cy + sinf(a0) * r;
-    float ex1 = cx + cosf(a1) * r;
-    float ey1 = cy + sinf(a1) * r;
-    float c0 = half_w + 0.45f - hypotf(x - ex0, y - ey0);
-    float c1 = half_w + 0.45f - hypotf(x - ex1, y - ey1);
+    float c0 = half_w + 0.45f - hypotf(x - (cx + cosf(a0) * r), y - (cy + sinf(a0) * r));
+    float c1 = half_w + 0.45f - hypotf(x - (cx + cosf(a1) * r), y - (cy + sinf(a1) * r));
     float cap = c0 > c1 ? c0 : c1;
-    if (cap <= 0.0f) {
-        return 0.0f;
-    }
-    return cap > 1.0f ? 1.0f : cap;
+    return cap > 0.0f ? (cap > 1.0f ? 1.0f : cap) : 0.0f;
 }
 
 static void draw_wifi_icon(lv_obj_t *canvas, uint8_t bars)
 {
-    const int px = GPS_PX;
+    const int w = 13;
+    const int h = 11;
     const int ss = 6;
-    const float cx = 7.5f;
-    const float cy = 13.15f;
-    const float half_w = 0.52f;
-    static const float radii[3] = {2.55f, 4.55f, 6.55f};
-    const float a0 = -2.28f;
-    const float a1 = -0.86f;
-    lv_color_t ink = bars > 0 ? lv_color_hex(BIKE_HEX_WIFI) : lv_color_hex(BIKE_HEX_GHOST);
+    lv_color_t ink = lv_color_hex(bike_theme_saving() ? BIKE_HEX_SAVE_STATUS : BIKE_HEX_STATUS);
     lv_canvas_fill_bg(canvas, ink, LV_OPA_TRANSP);
     lv_color32_t c32 = lv_color_to_32(ink, LV_OPA_COVER);
-
-    for (int y = 0; y < px; y++) {
-        for (int x = 0; x < px; x++) {
-            float acc = 0.0f;
+    for (int y = 0; y < h; y++) {
+        for (int x = 0; x < w; x++) {
+            float acc = 0;
             for (int oy = 0; oy < ss; oy++) {
                 for (int ox = 0; ox < ss; ox++) {
-                    float sx = (float)x + ((float)ox + 0.5f) / (float)ss;
-                    float sy = (float)y + ((float)oy + 0.5f) / (float)ss;
-                    float cover = 0.0f;
-                    float dd = hypotf(sx - cx, sy - cy);
-                    float dot = 1.05f + 0.4f - dd;
-                    if (dot > 0.0f) {
-                        cover = (dot > 1.0f ? 1.0f : dot) * (bars > 0 ? 0.95f : 0.40f);
+                    float sx = (float)x + ((float)ox + 0.5f) / ss;
+                    float sy = (float)y + ((float)oy + 0.5f) / ss;
+                    float cover = 0;
+                    float dot = 1.05f + 0.35f - hypotf(sx - 6.5f, sy - 9.4f);
+                    if (dot > 0) {
+                        cover = dot > 1 ? 1 : dot;
                     }
+                    static const float radii[3] = {2.3f, 4.1f, 5.9f};
                     for (int i = 0; i < 3; i++) {
-                        float a = wifi_arc_cover(sx, sy, cx, cy, radii[i], half_w, a0, a1);
-                        a *= (bars > i) ? 0.95f : 0.22f;
+                        float a = wifi_arc_cover(sx, sy, 6.5f, 9.6f, radii[i], 0.55f, -2.28f, -0.86f);
+                        if (bars <= i) {
+                            a *= 0.28f;
+                        }
                         if (a > cover) {
                             cover = a;
                         }
@@ -637,98 +377,12 @@ static void draw_wifi_icon(lv_obj_t *canvas, uint8_t bars)
                     acc += cover;
                 }
             }
-            uint8_t alpha = (uint8_t)(acc * 255.0f / (float)(ss * ss));
+            uint8_t alpha = (uint8_t)(acc * 255.0f / (ss * ss));
             if (alpha) {
                 lv_canvas_set_px(canvas, x, y, lv_color_make(c32.red, c32.green, c32.blue), alpha);
             }
         }
     }
-}
-
-static lv_obj_t *make_icon_canvas(lv_obj_t *parent, void **buf, int size)
-{
-    uint32_t stride = lv_draw_buf_width_to_stride(size, LV_COLOR_FORMAT_ARGB8888);
-    *buf = lv_malloc(stride * size);
-    lv_obj_t *canvas = lv_canvas_create(parent);
-    lv_canvas_set_buffer(canvas, *buf, size, size, LV_COLOR_FORMAT_ARGB8888);
-    lv_obj_clear_flag(canvas, LV_OBJ_FLAG_CLICKABLE);
-    return canvas;
-}
-
-static void add_status_bar(lv_obj_t *scr)
-{
-    gps_icon = make_icon_canvas(scr, &gps_icon_buf, GPS_PX);
-    lv_obj_align(gps_icon, LV_ALIGN_TOP_LEFT, 6, 3);
-    draw_wifi_icon(gps_icon, 3);
-
-    lbl_clock = make_label(scr, &font_ui_12, COL_MUTED);
-    lv_obj_align(lbl_clock, LV_ALIGN_TOP_MID, 0, 5);
-
-    batt_body = lv_obj_create(scr);
-    lv_obj_set_size(batt_body, 16, 8);
-    lv_obj_align(batt_body, LV_ALIGN_TOP_RIGHT, -10, 7);
-    lv_obj_set_style_bg_opa(batt_body, LV_OPA_TRANSP, 0);
-    lv_obj_set_style_border_color(batt_body, COL_GHOST, 0);
-    lv_obj_set_style_border_width(batt_body, 1, 0);
-    lv_obj_set_style_radius(batt_body, 2, 0);
-    lv_obj_set_style_pad_all(batt_body, 1, 0);
-    lv_obj_clear_flag(batt_body, LV_OBJ_FLAG_SCROLLABLE);
-    lv_obj_clear_flag(batt_body, LV_OBJ_FLAG_CLICKABLE);
-
-    batt_fill = lv_obj_create(batt_body);
-    lv_obj_set_size(batt_fill, 11, 4);
-    lv_obj_align(batt_fill, LV_ALIGN_LEFT_MID, 0, 0);
-    lv_obj_set_style_bg_color(batt_fill, COL_GHOST, 0);
-    lv_obj_set_style_bg_opa(batt_fill, LV_OPA_COVER, 0);
-    lv_obj_set_style_border_width(batt_fill, 0, 0);
-    lv_obj_set_style_radius(batt_fill, 1, 0);
-    lv_obj_set_style_pad_all(batt_fill, 0, 0);
-    lv_obj_clear_flag(batt_fill, LV_OBJ_FLAG_SCROLLABLE);
-
-    batt_nub = lv_obj_create(scr);
-    lv_obj_set_size(batt_nub, 2, 4);
-    lv_obj_align(batt_nub, LV_ALIGN_TOP_RIGHT, -7, 9);
-    lv_obj_set_style_bg_color(batt_nub, COL_GHOST, 0);
-    lv_obj_set_style_bg_opa(batt_nub, LV_OPA_COVER, 0);
-    lv_obj_set_style_border_width(batt_nub, 0, 0);
-    lv_obj_set_style_radius(batt_nub, 1, 0);
-    lv_obj_clear_flag(batt_nub, LV_OBJ_FLAG_SCROLLABLE);
-    lv_obj_clear_flag(batt_nub, LV_OBJ_FLAG_CLICKABLE);
-}
-
-static lv_obj_t *make_banner(lv_obj_t *parent, lv_obj_t **icon, void **icon_buf, lv_obj_t **dist, lv_obj_t **street,
-                             int y)
-{
-    lv_obj_t *b = lv_obj_create(parent);
-    lv_obj_set_size(b, BIKE_BANNER_W, BANNER_H);
-    lv_obj_align(b, LV_ALIGN_TOP_MID, 0, y);
-    lv_obj_set_style_bg_color(b, lv_color_hex(BIKE_HEX_BANNER), 0);
-    lv_obj_set_style_bg_opa(b, LV_OPA_80, 0);
-    lv_obj_set_style_radius(b, BIKE_BANNER_RADIUS, 0);
-    lv_obj_set_style_border_width(b, 0, 0);
-    lv_obj_set_style_pad_all(b, 0, 0);
-    lv_obj_set_style_clip_corner(b, true, 0);
-    lv_obj_clear_flag(b, LV_OBJ_FLAG_SCROLLABLE);
-    pass_touch(b);
-
-    *icon = make_icon_canvas(b, icon_buf, BANNER_ICON);
-    lv_obj_align(*icon, LV_ALIGN_LEFT_MID, 8, 0);
-    draw_turn_icon(*icon, BIKE_TURN_NONE);
-
-    *dist = make_label(b, BIKE_FONT_BANNER, COL_FG);
-    lv_label_set_text(*dist, "INGEN RUTE");
-    lv_label_set_long_mode(*dist, LV_LABEL_LONG_CLIP);
-    lv_obj_set_width(*dist, 164);
-    lv_obj_set_height(*dist, 22);
-    lv_obj_align(*dist, LV_ALIGN_TOP_LEFT, 44, 6);
-
-    *street = make_label(b, BIKE_FONT_CAPTION, lv_color_hex(BIKE_HEX_BANNER_STREET));
-    lv_label_set_text(*street, "");
-    lv_label_set_long_mode(*street, LV_LABEL_LONG_DOT);
-    lv_obj_set_width(*street, 164);
-    lv_obj_set_height(*street, 16);
-    lv_obj_align(*street, LV_ALIGN_BOTTOM_LEFT, 44, -7);
-    return b;
 }
 
 static const char *street_for_turn(bike_app_t *app)
@@ -740,8 +394,8 @@ static const char *street_for_turn(bike_app_t *app)
     if (i >= app->route.count) {
         i = app->route.count - 1;
     }
-    double walked = 0;
     const char *fallback = bike_roads_nearest(app->route.points[i].lat_deg, app->route.points[i].lon_deg, 80.0);
+    double walked = 0;
     for (size_t k = i; k + 1 < app->route.count && walked < 180.0; k++) {
         const char *name = bike_roads_nearest(app->route.points[k].lat_deg, app->route.points[k].lon_deg, 28.0);
         if (name != NULL) {
@@ -753,229 +407,640 @@ static const char *street_for_turn(bike_app_t *app)
     return fallback;
 }
 
-static void picker_choice_cb(lv_event_t *e)
+static bool turn_active(bike_app_t *app)
 {
-    uint8_t id = (uint8_t)(uintptr_t)lv_event_get_user_data(e);
-    if (g_app == NULL || picker_slot < 0 || picker_slot >= BIKE_FIELD_SLOTS) {
-        set_picker_open(false);
+    if (force_popup || force_zoom) {
+        return true;
+    }
+    if (app->route.count < 2 || !app->nav.active || app->nav.off_route) {
+        return false;
+    }
+    if (app->nav.next_turn == BIKE_TURN_NONE) {
+        return false;
+    }
+    return app->nav.next_turn_m <= BIKE_TURN_POPUP_M;
+}
+
+static bool zoom_active(bike_app_t *app)
+{
+    if (force_zoom) {
+        return true;
+    }
+    /* Scene dumps force the 150 m popup. Do not also enter zoom just because nav
+     * has not published a distance yet. */
+    if (force_popup) {
+        return false;
+    }
+    return turn_active(app) && app->nav.next_turn_m <= BIKE_TURN_ZOOM_M;
+}
+
+static void layout_ride(void);
+static void apply_theme(void);
+
+static void close_overlays(void)
+{
+    menu_open = false;
+    tur_open = false;
+    picker_open = false;
+    sens_open = false;
+    spec_open = false;
+    if (tur_scrim) {
+        lv_obj_add_flag(tur_scrim, LV_OBJ_FLAG_HIDDEN);
+    }
+    if (tur_sheet) {
+        lv_obj_add_flag(tur_sheet, LV_OBJ_FLAG_HIDDEN);
+    }
+}
+
+static void show_ride(void)
+{
+    close_overlays();
+    lv_screen_load(scr_ride);
+    layout_ride();
+    if (status) {
+        lv_obj_move_foreground(status);
+    }
+}
+
+static void open_menu(void)
+{
+    close_overlays();
+    menu_open = true;
+    lv_screen_load(scr_menu);
+    lv_obj_move_foreground(status);
+}
+
+static void open_tur(void)
+{
+    tur_open = true;
+    lv_obj_clear_flag(tur_scrim, LV_OBJ_FLAG_HIDDEN);
+    lv_obj_clear_flag(tur_sheet, LV_OBJ_FLAG_HIDDEN);
+    lv_obj_move_foreground(tur_scrim);
+    lv_obj_move_foreground(tur_sheet);
+    lv_obj_move_foreground(status);
+}
+
+static void open_picker(int slot)
+{
+    picker_slot = slot;
+    picker_open = true;
+    char buf[48];
+    static const char *where[] = {"øverst til venstre", "øverst til højre", "midt til venstre",
+                                  "midt til højre", "nederst til venstre", "nederst til højre"};
+    const char *place = where[slot < 6 ? slot : 0];
+    if (g_app->ui.layout == 6) {
+        static const char *where6[] = {"øverst", "anden række til venstre", "anden række til højre",
+                                       "tredje række til venstre", "tredje række til højre", "nederst"};
+        place = where6[slot < 6 ? slot : 0];
+    } else if (g_app->ui.layout == 4) {
+        static const char *where4[] = {"øverst", "anden række", "tredje række", "nederst"};
+        place = where4[slot < 4 ? slot : 0];
+    } else if (g_app->ui.layout == 2 || g_app->ui.layout == BIKE_LAYOUT_MAP) {
+        place = slot == 0 ? "øverst" : "nederst";
+    }
+    snprintf(buf, sizeof(buf), "Felt %d · %s", slot + 1, place);
+    lv_label_set_text(picker_sub, buf);
+    lv_screen_load(scr_picker);
+    lv_obj_move_foreground(status);
+}
+
+void bike_ui_set_ride_menu(bool open)
+{
+    if (open) {
+        open_tur();
+        if (!menu_open && lv_screen_active() != scr_ride) {
+            lv_screen_load(scr_ride);
+        }
+    } else if (tur_sheet) {
+        tur_open = false;
+        lv_obj_add_flag(tur_scrim, LV_OBJ_FLAG_HIDDEN);
+        lv_obj_add_flag(tur_sheet, LV_OBJ_FLAG_HIDDEN);
+    }
+}
+
+void bike_ui_set_fields_page(bool open)
+{
+    if (open) {
+        open_picker(1);
+    } else {
+        picker_open = false;
+        show_ride();
+    }
+}
+
+static void cycle_layout(int dir)
+{
+    if (g_app == NULL) {
         return;
     }
-    g_app->ui.slot[picker_slot] = id;
+    int idx = 0;
+    for (int i = 0; i < 6; i++) {
+        if (k_cycle[i] == g_app->ui.layout) {
+            idx = i;
+            break;
+        }
+    }
+    idx = (idx + dir + 6) % 6;
+    bike_ui_config_set_layout(&g_app->ui, k_cycle[idx]);
     persist_ui();
-    layout_ride_fields();
-    set_picker_open(false);
+    layout_ride();
 }
+
+static void on_press(lv_event_t *e)
+{
+    lv_event_code_t code = lv_event_get_code(e);
+    lv_indev_t *indev = lv_indev_active();
+    if (indev == NULL || g_app == NULL) {
+        return;
+    }
+    lv_point_t p;
+    lv_indev_get_point(indev, &p);
+    if (code == LV_EVENT_PRESSED) {
+        swipe_start = p;
+        swipe_tracking = true;
+        ignore_release = false;
+        bike_power_activity(&g_app->power, bike_board_millis());
+    } else if (code == LV_EVENT_RELEASED && swipe_tracking) {
+        int dx = p.x - swipe_start.x;
+        int dy = p.y - swipe_start.y;
+        swipe_tracking = false;
+        if (ignore_release) {
+            ignore_release = false;
+            return;
+        }
+        if (tur_open && dy > 30) {
+            bike_ui_set_ride_menu(false);
+            return;
+        }
+        if (menu_open || picker_open || sens_open || spec_open || tur_open) {
+            return;
+        }
+        if (abs(dx) < 12 && abs(dy) < 12 && bike_layout_shows_map(g_app->ui.layout) && p.y > 24 && p.y < map_h) {
+            g_ride_zoom = (g_ride_zoom == 15) ? 14 : 15;
+            bike_map_invalidate();
+            last_map_zoom = -1;
+            return;
+        }
+        if (dx < -40) {
+            cycle_layout(1);
+        } else if (dx > 40) {
+            cycle_layout(-1);
+        } else if (dy < -40) {
+            open_tur();
+        }
+    }
+}
+
+static void bind_input(lv_obj_t *scr)
+{
+    lv_obj_add_event_cb(scr, on_press, LV_EVENT_PRESSED, NULL);
+    lv_obj_add_event_cb(scr, on_press, LV_EVENT_RELEASED, NULL);
+}
+
+static void btn_menu_cb(lv_event_t *e)
+{
+    (void)e;
+    open_menu();
+}
+
+static void btn_back_cb(lv_event_t *e)
+{
+    (void)e;
+    if (picker_open || sens_open || spec_open) {
+        picker_open = sens_open = spec_open = false;
+        open_menu();
+        return;
+    }
+    show_ride();
+}
+
+static void btn_close_tur_cb(lv_event_t *e)
+{
+    (void)e;
+    bike_ui_set_ride_menu(false);
+}
+
+static void btn_rec_cb(lv_event_t *e)
+{
+    (void)e;
+    if (g_app) {
+        bike_app_toggle_record(g_app);
+    }
+}
+
+static void btn_pause_cb(lv_event_t *e)
+{
+    (void)e;
+    if (g_app) {
+        bike_app_toggle_pause(g_app);
+    }
+}
+
+static void btn_lap_cb(lv_event_t *e)
+{
+    (void)e;
+    if (g_app) {
+        bike_app_lap(g_app);
+    }
+}
+
+static void btn_stop_cb(lv_event_t *e)
+{
+    (void)e;
+    if (g_app && g_app->rec.state != BIKE_REC_IDLE) {
+        bike_app_toggle_record(g_app);
+    }
+}
+
+#ifdef BIKE_SIM_DEMO
+static void btn_demo_cb(lv_event_t *e)
+{
+    (void)e;
+    if (g_app) {
+        bike_sim_demo_toggle(g_app);
+        bike_map_invalidate();
+        last_map_zoom = -1;
+    }
+}
+#endif
 
 static void slot_long_cb(lv_event_t *e)
 {
-    lv_indev_t *indev = lv_indev_active();
-    lv_point_t p = swipe_start;
-    if (indev) {
-        lv_indev_get_point(indev, &p);
-    }
-    if (abs(p.x - swipe_start.x) > 10 || abs(p.y - swipe_start.y) > 10) {
-        return;
-    }
     int slot = (int)(intptr_t)lv_event_get_user_data(e);
     ignore_release = true;
-    picker_slot = slot;
-    set_picker_open(true);
+    open_picker(slot);
 }
 
-static void build_picker(lv_obj_t *parent)
+static void picker_choice_cb(lv_event_t *e)
 {
-    field_picker = lv_obj_create(parent);
-    lv_obj_set_size(field_picker, 240, 320);
-    lv_obj_align(field_picker, LV_ALIGN_CENTER, 0, 0);
-    lv_obj_set_style_bg_color(field_picker, COL_BG, 0);
-    lv_obj_set_style_bg_opa(field_picker, LV_OPA_90, 0);
-    lv_obj_set_style_border_width(field_picker, 0, 0);
-    lv_obj_set_style_pad_all(field_picker, 10, 0);
-    lv_obj_set_style_radius(field_picker, 0, 0);
-    lv_obj_add_flag(field_picker, LV_OBJ_FLAG_HIDDEN);
-    lv_obj_add_flag(field_picker, LV_OBJ_FLAG_SCROLLABLE);
-
-    lv_obj_t *title = make_label(field_picker, &font_ui_14, COL_MUTED);
-    lv_label_set_text(title, "VÆLG DATAFELT");
-    lv_obj_align(title, LV_ALIGN_TOP_MID, 0, 4);
-
-    for (int i = 0; i < BIKE_FIELD_COUNT; i++) {
-        lv_obj_t *b = make_btn(field_picker, bike_field_caption((uint8_t)i), picker_choice_cb);
-        lv_obj_set_size(b, 210, 28);
-        lv_obj_align(b, LV_ALIGN_TOP_MID, 0, 28 + i * 32);
-        lv_obj_add_event_cb(b, picker_choice_cb, LV_EVENT_CLICKED, (void *)(uintptr_t)i);
-        /* make_btn already adds CLICKED without user data; replace by storing id on the button. */
-        lv_obj_set_user_data(b, (void *)(uintptr_t)i);
-    }
-}
-
-static void picker_btn_cb(lv_event_t *e)
-{
-    lv_obj_t *b = lv_event_get_target(e);
-    uint8_t id = (uint8_t)(uintptr_t)lv_obj_get_user_data(b);
+    uint8_t id = (uint8_t)(uintptr_t)lv_event_get_user_data(e);
     if (g_app && picker_slot >= 0 && picker_slot < BIKE_FIELD_SLOTS) {
         g_app->ui.slot[picker_slot] = id;
         persist_ui();
-        layout_ride_fields();
+        layout_ride();
     }
-    set_picker_open(false);
+    picker_open = false;
+    show_ride();
 }
 
-static void layout_ride_fields(void)
+static void menu_row_cb(lv_event_t *e)
+{
+    int row = (int)(intptr_t)lv_event_get_user_data(e);
+    if (g_app == NULL) {
+        return;
+    }
+    if (row == 0) {
+        show_ride();
+        open_tur();
+    } else if (row == 1) {
+        cycle_layout(1);
+        open_menu();
+    } else if (row == 2) {
+        g_heading_up = !g_heading_up;
+        persist_ui();
+        bike_map_invalidate();
+        last_map_zoom = -1;
+        open_menu();
+    } else if (row == 3) {
+        sens_open = true;
+        lv_screen_load(scr_sens);
+        lv_obj_move_foreground(status);
+    } else if (row == 4) {
+        /* Routes stay on the ride map; the loaded GPX is already drawn. */
+        show_ride();
+    } else if (row == 5) {
+        if (g_app->power.backlight >= 100) {
+            g_app->power.backlight = 40;
+        } else {
+            g_app->power.backlight = (uint8_t)(g_app->power.backlight + 20);
+        }
+        open_menu();
+    } else if (row == 6) {
+        g_app->ui.spare = g_app->ui.spare ? 0 : 1;
+        persist_ui();
+        apply_theme();
+        open_menu();
+    }
+}
+
+static void spare_long_cb(lv_event_t *e)
+{
+    (void)e;
+    spec_open = true;
+    lv_screen_load(scr_spec);
+}
+
+static const char *layout_name(uint8_t layout)
+{
+    if (layout == BIKE_LAYOUT_MAP) {
+        return "Kort";
+    }
+    if (layout == BIKE_LAYOUT_MAP_SPEED) {
+        return "Kort + fart";
+    }
+    if (layout == 1) {
+        return "1 felt";
+    }
+    if (layout == 2) {
+        return "2 felter";
+    }
+    if (layout == 4) {
+        return "4 felter";
+    }
+    return "6 felter";
+}
+
+static void place_slot(int i, int x, int y, int w, int h, bool horizontal, const lv_font_t *font, int radius)
+{
+    lv_obj_clear_flag(slot_box[i], LV_OBJ_FLAG_HIDDEN);
+    lv_obj_set_size(slot_box[i], w, h);
+    lv_obj_set_pos(slot_box[i], x, y);
+    style_card(slot_box[i], radius);
+    lv_label_set_text(slot_cap[i], bike_field_caption(g_app->ui.slot[i]));
+        lv_obj_set_style_text_font(slot_val[i], font, 0);
+        lv_obj_set_width(slot_val[i], w - 16);
+        lv_label_set_long_mode(slot_val[i], LV_LABEL_LONG_CLIP);
+    lv_obj_set_style_text_color(slot_val[i], g_app->ui.slot[i] == BIKE_FIELD_HR ? COL_HR : COL_FG, 0);
+    lv_obj_set_style_text_color(slot_cap[i], COL_MUTED, 0);
+    lv_obj_set_style_text_color(slot_unit[i], lv_color_hex(bike_theme_saving() ? BIKE_HEX_SAVE_UNIT : BIKE_HEX_UNIT), 0);
+    if (horizontal) {
+        lv_point_t cap_sz;
+        const char *cap = bike_field_caption(g_app->ui.slot[i]);
+        lv_text_get_size(&cap_sz, cap, &font_ui_9, 0, 0, LV_COORD_MAX, LV_TEXT_FLAG_NONE);
+        lv_obj_set_align(slot_cap[i], LV_ALIGN_TOP_LEFT);
+        lv_obj_set_align(slot_unit[i], LV_ALIGN_TOP_LEFT);
+        lv_obj_set_pos(slot_cap[i], 12, (h - 12) / 2);
+        lv_obj_set_pos(slot_unit[i], 12 + cap_sz.x + 6, (h - 12) / 2);
+        lv_obj_move_foreground(slot_unit[i]);
+        lv_obj_move_foreground(slot_cap[i]);
+        /* Leave room for the caption and unit; a fixed inset clipped times such as 0:00:00. */
+        int left = 12 + cap_sz.x + 10;
+        const char *unit = lv_label_get_text(slot_unit[i]);
+        if (unit != NULL && unit[0] != '\0') {
+            lv_point_t unit_sz;
+            lv_text_get_size(&unit_sz, unit, &font_ui_9, 0, 0, LV_COORD_MAX, LV_TEXT_FLAG_NONE);
+            left += unit_sz.x + 6;
+        }
+        int avail = w - left - 12;
+        if (avail < 36) {
+            avail = 36;
+        }
+        lv_obj_set_width(slot_val[i], avail);
+        lv_obj_align(slot_val[i], LV_ALIGN_RIGHT_MID, -12, 0);
+        lv_obj_set_style_text_align(slot_val[i], LV_TEXT_ALIGN_RIGHT, 0);
+    } else {
+        lv_obj_align(slot_cap[i], LV_ALIGN_TOP_LEFT, 10, 8);
+        lv_obj_align(slot_unit[i], LV_ALIGN_TOP_RIGHT, -10, 8);
+        lv_obj_align(slot_val[i], LV_ALIGN_BOTTOM_LEFT, 10, -6);
+        lv_obj_set_style_text_align(slot_val[i], LV_TEXT_ALIGN_LEFT, 0);
+    }
+}
+
+static void layout_ride(void)
 {
     if (g_app == NULL || metrics == NULL) {
         return;
     }
     uint8_t layout = g_app->ui.layout;
-    if (layout != 2 && layout != 4 && layout != 6) {
-        layout = 6;
-    }
-    int cols = layout == 2 ? 1 : 2;
-    int rows = layout / cols;
-    map_ride_h = layout == 2 ? 150 : layout == 4 ? 132 : 112;
-    int top = 24 + map_ride_h + 6;
-    int area_h = 320 - top;
-    lv_obj_set_size(map_canvas, MAP_RIDE_W, map_ride_h);
-    lv_obj_align(map_canvas, LV_ALIGN_TOP_MID, 0, 24);
-    lv_obj_set_size(metrics, 240, area_h);
-    lv_obj_align(metrics, LV_ALIGN_BOTTOM_MID, 0, 0);
-    lv_obj_align(banner, LV_ALIGN_TOP_MID, 0, 28);
+    bool map = bike_layout_shows_map(layout);
+    bool zoom = zoom_active(g_app);
+    bool popup_on = turn_active(g_app);
+    int slots = bike_layout_slot_count(layout);
 
-    int gap = 6;
-    int slot_w = (224 - gap * (cols - 1)) / cols;
-    int usable = area_h - 28;
-    int slot_h = (usable - gap * (rows - 1)) / rows;
-    int first_h = slot_h;
-    if (layout == 6) {
-        first_h = slot_h + 10;
-        slot_h = (usable - first_h - gap * 2) / 2;
-    }
-    if (slot_h < 40) {
-        slot_h = 40;
-    }
     for (int i = 0; i < BIKE_FIELD_SLOTS; i++) {
-        if (i >= layout) {
-            lv_obj_add_flag(slot_box[i], LV_OBJ_FLAG_HIDDEN);
-            continue;
+        lv_obj_add_flag(slot_box[i], LV_OBJ_FLAG_HIDDEN);
+    }
+    lv_obj_add_flag(single_box, LV_OBJ_FLAG_HIDDEN);
+    lv_obj_add_flag(speed_pill, LV_OBJ_FLAG_HIDDEN);
+    lv_obj_add_flag(nav_banner, LV_OBJ_FLAG_HIDDEN);
+
+    if (map) {
+        map_h = (layout == BIKE_LAYOUT_MAP) ? BIKE_MAP_STRIP_H : 320;
+        lv_obj_clear_flag(map_canvas, LV_OBJ_FLAG_HIDDEN);
+        lv_obj_set_size(map_canvas, 240, map_h);
+        lv_canvas_set_buffer(map_canvas, map_buf, 240, map_h, LV_COLOR_FORMAT_NATIVE);
+        lv_obj_set_pos(map_canvas, 0, 0);
+        lv_obj_clear_flag(compass_btn, LV_OBJ_FLAG_HIDDEN);
+        lv_obj_clear_flag(menu_btn, LV_OBJ_FLAG_HIDDEN);
+        lv_obj_clear_flag(scale_lbl, LV_OBJ_FLAG_HIDDEN);
+        lv_obj_clear_flag(scale_bar, LV_OBJ_FLAG_HIDDEN);
+        bool banner = force_banner || (!popup_on && g_app->nav.active && g_app->route.count >= 2 &&
+                                       g_app->nav.next_turn != BIKE_TURN_NONE &&
+                                       g_app->nav.next_turn_m > BIKE_TURN_POPUP_M && g_app->nav.next_turn_m < 800.0);
+        int btn_y = popup_on ? (zoom ? 279 : 116) : (banner ? 94 : 29);
+        lv_obj_set_pos(compass_btn, 8, btn_y);
+        lv_obj_set_pos(menu_btn, 204, btn_y);
+        int scale_y = (layout == BIKE_LAYOUT_MAP) ? 219 : 222;
+        if (zoom) {
+            scale_y = 249;
         }
-        int c = i % cols;
-        int r = i / cols;
-        int h = (layout == 6 && r == 0) ? first_h : slot_h;
-        int y = 2;
-        if (layout == 6) {
-            y = r == 0 ? 2 : 2 + first_h + gap + (r - 1) * (slot_h + gap);
+        lv_obj_set_pos(scale_lbl, 9, scale_y);
+        lv_obj_set_pos(scale_bar, 9, scale_y + 13);
+    } else {
+        map_h = 0;
+        lv_obj_add_flag(map_canvas, LV_OBJ_FLAG_HIDDEN);
+        lv_obj_add_flag(compass_btn, LV_OBJ_FLAG_HIDDEN);
+        lv_obj_add_flag(menu_btn, LV_OBJ_FLAG_HIDDEN);
+        lv_obj_add_flag(scale_lbl, LV_OBJ_FLAG_HIDDEN);
+        lv_obj_add_flag(scale_bar, LV_OBJ_FLAG_HIDDEN);
+    }
+
+    if (layout == BIKE_LAYOUT_MAP) {
+        /* Map strip uses the first two configured fields. */
+        place_slot(0, 6, 256, 111, 58, false, BIKE_FONT_MAP_NUM, 12);
+        place_slot(1, 123, 256, 111, 58, false, BIKE_FONT_MAP_NUM, 12);
+    } else if (layout == BIKE_LAYOUT_MAP_SPEED) {
+        lv_obj_clear_flag(speed_pill, LV_OBJ_FLAG_HIDDEN);
+        lv_obj_set_size(speed_pill, zoom ? 148 : 168, zoom ? 42 : 48);
+        lv_obj_align(speed_pill, LV_ALIGN_BOTTOM_MID, 0, zoom ? -20 : -9);
+        lv_obj_set_style_text_font(pill_val, zoom ? &font_num_28 : &font_num_32, 0);
+        if (zoom) {
+            lv_obj_add_flag(pill_cap, LV_OBJ_FLAG_HIDDEN);
+            lv_obj_align(pill_val, LV_ALIGN_LEFT_MID, 12, 0);
+            lv_obj_align(pill_unit, LV_ALIGN_RIGHT_MID, -10, 4);
         } else {
-            y = 2 + r * (slot_h + gap);
+            lv_obj_clear_flag(pill_cap, LV_OBJ_FLAG_HIDDEN);
+            lv_obj_set_align(pill_cap, LV_ALIGN_TOP_LEFT);
+            lv_obj_set_align(pill_val, LV_ALIGN_TOP_LEFT);
+            lv_obj_set_align(pill_unit, LV_ALIGN_TOP_LEFT);
+            lv_obj_set_pos(pill_cap, 16, 18);
+            lv_obj_set_pos(pill_val, 52, 6);
+            lv_obj_set_pos(pill_unit, 118, 18);
         }
-        lv_obj_clear_flag(slot_box[i], LV_OBJ_FLAG_HIDDEN);
-        lv_obj_set_size(slot_box[i], slot_w, h);
-        lv_obj_align(slot_box[i], LV_ALIGN_TOP_LEFT, 8 + c * (slot_w + gap), y);
-        lv_label_set_text(slot_cap[i], bike_field_caption(g_app->ui.slot[i]));
-        lv_obj_set_width(slot_val[i], slot_w - 16);
-        lv_label_set_long_mode(slot_val[i], LV_LABEL_LONG_CLIP);
-        lv_obj_set_style_text_color(slot_val[i], g_app->ui.slot[i] == BIKE_FIELD_HR ? COL_HR : COL_FG, 0);
-        lv_obj_align(slot_cap[i], LV_ALIGN_TOP_LEFT, 8, 4);
-        lv_obj_align(slot_unit[i], LV_ALIGN_TOP_RIGHT, -8, 4);
-        fit_slot_value(i);
+    } else if (layout == 1) {
+        lv_obj_clear_flag(single_box, LV_OBJ_FLAG_HIDDEN);
+        lv_label_set_text(single_cap, bike_field_caption(g_app->ui.slot[0]));
+        if (zoom) {
+            lv_obj_set_pos(single_box, 0, 248);
+            lv_obj_set_size(single_box, 240, 64);
+            lv_obj_set_style_text_font(single_val, &font_num_56, 0);
+            lv_obj_align(single_cap, LV_ALIGN_LEFT_MID, 18, 4);
+            lv_obj_align(single_val, LV_ALIGN_CENTER, 0, 0);
+            lv_obj_align(single_unit, LV_ALIGN_RIGHT_MID, -16, 10);
+        } else {
+            lv_obj_set_pos(single_box, 0, popup_on ? 112 : 26);
+            lv_obj_set_size(single_box, 240, popup_on ? 188 : 274);
+            lv_obj_set_style_text_font(single_val, BIKE_FONT_G1, 0);
+            lv_obj_align(single_cap, LV_ALIGN_TOP_MID, 0, popup_on ? 8 : 36);
+            lv_obj_align(single_val, LV_ALIGN_CENTER, 0, -6);
+            lv_obj_align(single_unit, LV_ALIGN_CENTER, 0, 62);
+        }
+        lv_obj_set_style_text_color(single_cap, lv_color_hex(bike_theme_saving() ? BIKE_HEX_SAVE_MUTED : BIKE_HEX_SINGLE),
+                                    0);
+    } else if (layout == 2) {
+        place_slot(0, 6, 26, 228, 138, false, BIKE_FONT_G2, 14);
+        place_slot(1, 6, 170, 228, 132, false, BIKE_FONT_G2, 14);
+    } else if (layout == 4) {
+        for (int i = 0; i < 4; i++) {
+            place_slot(i, 6, 26 + i * 70, 228, 64, true, BIKE_FONT_G4, 12);
+        }
+    } else {
+        if (zoom) {
+            place_slot(0, 6, 252, 111, 60, false, &font_num_28, 12);
+            place_slot(1, 123, 252, 111, 60, false, &font_num_28, 12);
+        } else {
+            place_slot(0, 6, 26, 228, 62, true, BIKE_FONT_G6, 12);
+            place_slot(1, 6, 93, 111, 78, false, BIKE_FONT_G6, 12);
+            place_slot(2, 123, 93, 111, 78, false, BIKE_FONT_G6, 12);
+            place_slot(3, 6, 176, 111, 78, false, BIKE_FONT_G6, 12);
+            place_slot(4, 123, 176, 111, 78, false, BIKE_FONT_G6, 12);
+            place_slot(5, 6, 259, 228, 46, true, &font_num_28, 12);
+        }
     }
-    if (tur_btn) {
-        lv_obj_align(tur_btn, LV_ALIGN_BOTTOM_MID, 0, -2);
+
+    bool show_dots = !map && !zoom;
+    for (int i = 0; i < 6; i++) {
+        if (show_dots) {
+            lv_obj_clear_flag(dots[i], LV_OBJ_FLAG_HIDDEN);
+            bool on = k_cycle[i] == layout;
+            lv_obj_set_size(dots[i], on ? 14 : 5, 5);
+            lv_obj_set_style_bg_color(dots[i], lv_color_hex(on ? (bike_theme_saving() ? 0x999999 : 0xFFFFFF)
+                                                               : (bike_theme_saving() ? 0x303030 : 0x3A4456)),
+                                      0);
+        } else {
+            lv_obj_add_flag(dots[i], LV_OBJ_FLAG_HIDDEN);
+        }
     }
+    int dot_x = 96;
+    for (int i = 0; i < 6; i++) {
+        lv_obj_set_pos(dots[i], dot_x, 309);
+        dot_x += (k_cycle[i] == layout ? 14 : 5) + 5;
+    }
+
+    if (force_banner || (!popup_on && map && g_app->nav.active && g_app->route.count >= 2 &&
+                         g_app->nav.next_turn != BIKE_TURN_NONE && g_app->nav.next_turn_m > BIKE_TURN_POPUP_M &&
+                         g_app->nav.next_turn_m < 800.0)) {
+        lv_obj_clear_flag(nav_banner, LV_OBJ_FLAG_HIDDEN);
+    }
+
     shown_layout = layout;
     memcpy(shown_slots, g_app->ui.slot, BIKE_FIELD_SLOTS);
+    last_map_zoom = -1;
+    (void)slots;
+}
+
+static void apply_theme(void)
+{
+    bool save = g_app && g_app->ui.spare;
+    bike_theme_set_saving(save);
+    shown_spare = save;
+    style_screen(scr_ride);
+    style_screen(scr_menu);
+    style_screen(scr_picker);
+    style_screen(scr_sens);
+    if (save) {
+        lv_obj_add_flag(gps_icon, LV_OBJ_FLAG_HIDDEN);
+        lv_obj_clear_flag(eco_icon, LV_OBJ_FLAG_HIDDEN);
+        lv_obj_set_pos(batt_body, 9, 6);
+        lv_obj_set_pos(batt_nub, 28, 9);
+        lv_obj_set_pos(eco_icon, 34, 5);
+        lv_obj_set_style_text_color(lbl_clock, lv_color_hex(0xB4B4B4), 0);
+        lv_obj_set_style_bg_color(batt_fill, lv_color_hex(0x888888), 0);
+        lv_obj_set_style_border_color(batt_body, lv_color_hex(0x929292), 0);
+        lv_obj_set_style_bg_color(batt_nub, lv_color_hex(0x929292), 0);
+    } else {
+        lv_obj_clear_flag(gps_icon, LV_OBJ_FLAG_HIDDEN);
+        lv_obj_add_flag(eco_icon, LV_OBJ_FLAG_HIDDEN);
+        lv_obj_set_pos(batt_body, 28, 6);
+        lv_obj_set_pos(batt_nub, 47, 9);
+        lv_obj_set_style_text_color(lbl_clock, lv_color_hex(BIKE_HEX_CLOCK), 0);
+        lv_obj_set_style_bg_color(batt_fill, lv_color_hex(BIKE_HEX_OK), 0);
+        lv_obj_set_style_border_color(batt_body, lv_color_hex(BIKE_HEX_STATUS), 0);
+        lv_obj_set_style_bg_color(batt_nub, lv_color_hex(BIKE_HEX_STATUS), 0);
+    }
+    if (spare_knob) {
+        lv_obj_align(spare_knob, save ? LV_ALIGN_RIGHT_MID : LV_ALIGN_LEFT_MID, save ? -2 : 2, 0);
+        lv_obj_set_style_bg_color(spare_switch, lv_color_hex(save ? 0x3D6DE8 : 0x303A4C), 0);
+    }
+    layout_ride();
     bike_map_invalidate();
 }
 
-static const lv_font_t *preferred_value_font(uint8_t layout, int slot)
+static void build_status(void)
 {
-    if (layout == 2) {
-        return &font_num_56;
-    }
-    if (slot < 2) {
-        return &font_num_42;
-    }
-    return &font_num_28;
+    status = lv_obj_create(lv_layer_top());
+    lv_obj_set_size(status, 240, 22);
+    lv_obj_set_pos(status, 0, 0);
+    lv_obj_set_style_bg_opa(status, LV_OPA_TRANSP, 0);
+    lv_obj_set_style_border_width(status, 0, 0);
+    lv_obj_set_style_pad_all(status, 0, 0);
+    lv_obj_clear_flag(status, LV_OBJ_FLAG_SCROLLABLE);
+    lv_obj_clear_flag(status, LV_OBJ_FLAG_CLICKABLE);
+
+    gps_icon = make_icon_canvas(status, &gps_icon_buf, 13, 11);
+    lv_obj_set_pos(gps_icon, 9, 5);
+    draw_wifi_icon(gps_icon, 3);
+
+    batt_body = lv_obj_create(status);
+    lv_obj_set_size(batt_body, 18, 10);
+    lv_obj_set_pos(batt_body, 28, 6);
+    lv_obj_set_style_bg_opa(batt_body, LV_OPA_TRANSP, 0);
+    lv_obj_set_style_border_color(batt_body, lv_color_hex(BIKE_HEX_STATUS), 0);
+    lv_obj_set_style_border_width(batt_body, 1, 0);
+    lv_obj_set_style_radius(batt_body, 3, 0);
+    lv_obj_set_style_pad_all(batt_body, 1, 0);
+    lv_obj_clear_flag(batt_body, LV_OBJ_FLAG_SCROLLABLE);
+    lv_obj_clear_flag(batt_body, LV_OBJ_FLAG_CLICKABLE);
+    batt_fill = lv_obj_create(batt_body);
+    lv_obj_set_size(batt_fill, 12, 6);
+    lv_obj_align(batt_fill, LV_ALIGN_LEFT_MID, 0, 0);
+    lv_obj_set_style_bg_color(batt_fill, lv_color_hex(BIKE_HEX_OK), 0);
+    lv_obj_set_style_border_width(batt_fill, 0, 0);
+    lv_obj_set_style_radius(batt_fill, 1, 0);
+    lv_obj_clear_flag(batt_fill, LV_OBJ_FLAG_SCROLLABLE);
+    batt_nub = lv_obj_create(status);
+    lv_obj_set_size(batt_nub, 2, 4);
+    lv_obj_set_pos(batt_nub, 47, 9);
+    lv_obj_set_style_bg_color(batt_nub, lv_color_hex(BIKE_HEX_STATUS), 0);
+    lv_obj_set_style_border_width(batt_nub, 0, 0);
+    lv_obj_set_style_radius(batt_nub, 1, 0);
+    lv_obj_clear_flag(batt_nub, LV_OBJ_FLAG_SCROLLABLE);
+    lv_obj_clear_flag(batt_nub, LV_OBJ_FLAG_CLICKABLE);
+
+    eco_icon = make_icon_canvas(status, &eco_icon_buf, 12, 12);
+    lv_obj_set_pos(eco_icon, 34, 5);
+    draw_leaf_icon(eco_icon, 12, lv_color_hex(0xB4B4B4));
+    lv_obj_add_flag(eco_icon, LV_OBJ_FLAG_HIDDEN);
+
+    lbl_clock = make_label(status, BIKE_FONT_CLOCK, lv_color_hex(BIKE_HEX_CLOCK));
+    lv_label_set_text(lbl_clock, "10:10");
+    lv_obj_align(lbl_clock, LV_ALIGN_TOP_RIGHT, -9, 4);
 }
 
-static void fit_slot_value(int i)
+static lv_obj_t *make_float_btn(lv_obj_t *parent)
 {
-    static const lv_font_t *const fonts[] = {
-        &font_num_56, &font_num_42, &font_num_28, &font_ui_22, &font_ui_18, &font_ui_16,
-    };
-    if (slot_box[i] == NULL || slot_val[i] == NULL || g_app == NULL) {
-        return;
-    }
-    const lv_font_t *want = preferred_value_font(g_app->ui.layout, i);
-    int start = 0;
-    for (int f = 0; f < 6; f++) {
-        if (fonts[f] == want) {
-            start = f;
-            break;
-        }
-    }
-    int card_w = lv_obj_get_width(slot_box[i]);
-    int card_h = lv_obj_get_height(slot_box[i]);
-    int max_w = card_w - 16;
-    int max_h = card_h - 4 - 16 - 4 - 4;
-    if (max_h < 16) {
-        max_h = 16;
-    }
-    const char *text = lv_label_get_text(slot_val[i]);
-    const lv_font_t *chosen = fonts[5];
-    for (int f = start; f < 6; f++) {
-        lv_point_t size;
-        lv_text_get_size(&size, text, fonts[f], 0, 0, LV_COORD_MAX, LV_TEXT_FLAG_NONE);
-        if (size.x <= max_w && fonts[f]->line_height <= max_h) {
-            chosen = fonts[f];
-            break;
-        }
-    }
-    lv_obj_set_style_text_font(slot_val[i], chosen, 0);
-    lv_obj_align(slot_val[i], LV_ALIGN_BOTTOM_LEFT, 8, -4);
-}
-
-static void build_ride_menu(void)
-{
-    ride_menu = lv_obj_create(scr_ride);
-    lv_obj_set_size(ride_menu, 240, 156);
-    lv_obj_set_pos(ride_menu, 0, 164);
-    lv_obj_set_style_bg_color(ride_menu, lv_color_hex(BIKE_HEX_MENU), 0);
-    lv_obj_set_style_bg_opa(ride_menu, LV_OPA_COVER, 0);
-    lv_obj_set_style_radius(ride_menu, BIKE_MENU_RADIUS, 0);
-    lv_obj_set_style_border_width(ride_menu, 0, 0);
-    lv_obj_set_style_pad_all(ride_menu, 0, 0);
-    lv_obj_clear_flag(ride_menu, LV_OBJ_FLAG_SCROLLABLE);
-    lv_obj_add_flag(ride_menu, LV_OBJ_FLAG_EVENT_BUBBLE);
-    lv_obj_add_flag(ride_menu, LV_OBJ_FLAG_HIDDEN);
-
-    lv_obj_t *hint = make_label(ride_menu, &font_ui_12, COL_MUTED);
-    lv_label_set_text(hint, "TUR");
-    lv_obj_align(hint, LV_ALIGN_TOP_LEFT, 14, 12);
-
-    lbl_menu_stats = make_label(ride_menu, &font_ui_14, COL_FG);
-    lv_label_set_text(lbl_menu_stats, "0.0 km/t   0.00 km   0:00:00");
-    lv_obj_align(lbl_menu_stats, LV_ALIGN_TOP_LEFT, 14, 36);
-
-    lv_obj_t *b1 = make_btn(ride_menu, "REC", btn_rec_cb);
-    lv_obj_set_size(b1, 68, 44);
-    lv_obj_align(b1, LV_ALIGN_BOTTOM_LEFT, 10, -12);
-    lv_obj_t *b2 = make_btn(ride_menu, "PAUSE", btn_pause_cb);
-    lv_obj_set_size(b2, 76, 44);
-    lv_obj_align(b2, LV_ALIGN_BOTTOM_MID, 0, -12);
-    lv_obj_t *b3 = make_btn(ride_menu, "LAP", btn_lap_cb);
-    lv_obj_set_size(b3, 68, 44);
-    lv_obj_align(b3, LV_ALIGN_BOTTOM_RIGHT, -10, -12);
-
-    lv_obj_t *close = make_btn(ride_menu, "Luk", btn_close_menu_cb);
-    lv_obj_set_size(close, 52, 26);
-    lv_obj_align(close, LV_ALIGN_TOP_RIGHT, -10, 8);
-}
-
-static void style_map(lv_obj_t *canvas)
-{
-    lv_obj_set_style_radius(canvas, BIKE_MAP_RADIUS, 0);
-    lv_obj_set_style_clip_corner(canvas, true, 0);
-    lv_obj_set_style_border_width(canvas, 0, 0);
+    lv_obj_t *b = lv_obj_create(parent);
+    lv_obj_set_size(b, 28, 28);
+    lv_obj_set_style_radius(b, 14, 0);
+    lv_obj_set_style_bg_color(b, lv_color_hex(0x0A0D12), 0);
+    lv_obj_set_style_bg_opa(b, LV_OPA_70, 0);
+    lv_obj_set_style_border_color(b, lv_color_hex(0xFFFFFF), 0);
+    lv_obj_set_style_border_opa(b, LV_OPA_20, 0);
+    lv_obj_set_style_border_width(b, 1, 0);
+    lv_obj_set_style_pad_all(b, 0, 0);
+    lv_obj_clear_flag(b, LV_OBJ_FLAG_SCROLLABLE);
+    lv_obj_add_flag(b, LV_OBJ_FLAG_EVENT_BUBBLE);
+    return b;
 }
 
 static void build_ride(void)
@@ -983,21 +1048,52 @@ static void build_ride(void)
     scr_ride = lv_obj_create(NULL);
     style_screen(scr_ride);
     bind_input(scr_ride);
-    add_status_bar(scr_ride);
 
-    map_ride_h = 118;
-    map_buf = malloc(lv_draw_buf_width_to_stride(MAP_RIDE_W, LV_COLOR_FORMAT_NATIVE) * 168);
+    map_buf = malloc(lv_draw_buf_width_to_stride(240, LV_COLOR_FORMAT_NATIVE) * 320);
     map_canvas = lv_canvas_create(scr_ride);
-    lv_canvas_set_buffer(map_canvas, map_buf, MAP_RIDE_W, map_ride_h, LV_COLOR_FORMAT_NATIVE);
-    lv_obj_align(map_canvas, LV_ALIGN_TOP_MID, 0, 24);
-    style_map(map_canvas);
+    lv_canvas_set_buffer(map_canvas, map_buf, 240, 250, LV_COLOR_FORMAT_NATIVE);
+    lv_obj_set_pos(map_canvas, 0, 0);
     pass_touch(map_canvas);
 
-    banner = make_banner(scr_ride, &banner_icon, &banner_icon_buf, &lbl_banner_dist, &lbl_banner_street, 28);
+    compass_btn = make_float_btn(scr_ride);
+    lv_obj_set_pos(compass_btn, 8, 29);
+    compass_n = make_label(compass_btn, &font_ui_9, lv_color_hex(0xFFFFFF));
+    lv_label_set_text(compass_n, "N");
+    lv_obj_align(compass_n, LV_ALIGN_TOP_MID, 0, 2);
+    lv_obj_t *needle = make_label(compass_btn, &font_ui_9, lv_color_hex(0xFF4D5E));
+    lv_label_set_text(needle, "^");
+    lv_obj_align(needle, LV_ALIGN_BOTTOM_MID, 0, -1);
+
+    menu_btn = make_float_btn(scr_ride);
+    lv_obj_set_pos(menu_btn, 204, 29);
+    lv_obj_add_flag(menu_btn, LV_OBJ_FLAG_CLICKABLE);
+    lv_obj_add_event_cb(menu_btn, btn_menu_cb, LV_EVENT_CLICKED, NULL);
+    for (int i = 0; i < 3; i++) {
+        lv_obj_t *bar = lv_obj_create(menu_btn);
+        lv_obj_set_size(bar, 12, 2);
+        lv_obj_align(bar, LV_ALIGN_CENTER, 0, -5 + i * 5);
+        lv_obj_set_style_bg_color(bar, lv_color_hex(0xFFFFFF), 0);
+        lv_obj_set_style_border_width(bar, 0, 0);
+        lv_obj_set_style_radius(bar, 1, 0);
+        lv_obj_clear_flag(bar, LV_OBJ_FLAG_SCROLLABLE);
+        pass_touch(bar);
+    }
+
+    scale_lbl = make_label(scr_ride, &font_ui_9, lv_color_hex(0xFFFFFF));
+    lv_label_set_text(scale_lbl, "300 m");
+    scale_bar = lv_obj_create(scr_ride);
+    lv_obj_set_size(scale_bar, 42, 5);
+    lv_obj_set_style_bg_opa(scale_bar, LV_OPA_TRANSP, 0);
+    lv_obj_set_style_border_color(scale_bar, lv_color_hex(0xFFFFFF), 0);
+    lv_obj_set_style_border_width(scale_bar, 2, 0);
+    lv_obj_set_style_border_side(scale_bar, LV_BORDER_SIDE_LEFT | LV_BORDER_SIDE_RIGHT | LV_BORDER_SIDE_BOTTOM, 0);
+    lv_obj_set_style_radius(scale_bar, 0, 0);
+    lv_obj_clear_flag(scale_bar, LV_OBJ_FLAG_SCROLLABLE);
+    pass_touch(scale_bar);
 
     metrics = lv_obj_create(scr_ride);
-    lv_obj_set_size(metrics, 240, 174);
-    lv_obj_align(metrics, LV_ALIGN_BOTTOM_MID, 0, 0);
+    lv_obj_set_size(metrics, 240, 320);
+    lv_obj_set_pos(metrics, 0, 0);
     lv_obj_set_style_bg_opa(metrics, LV_OPA_TRANSP, 0);
     lv_obj_set_style_border_width(metrics, 0, 0);
     lv_obj_set_style_pad_all(metrics, 0, 0);
@@ -1006,315 +1102,577 @@ static void build_ride(void)
 
     for (int i = 0; i < BIKE_FIELD_SLOTS; i++) {
         slot_box[i] = lv_obj_create(metrics);
-        lv_obj_set_style_bg_color(slot_box[i], COL_CARD, 0);
-        lv_obj_set_style_bg_opa(slot_box[i], LV_OPA_80, 0);
-        lv_obj_set_style_radius(slot_box[i], BIKE_CARD_RADIUS, 0);
-        lv_obj_set_style_border_width(slot_box[i], 0, 0);
-        lv_obj_set_style_pad_all(slot_box[i], 0, 0);
-        lv_obj_clear_flag(slot_box[i], LV_OBJ_FLAG_SCROLLABLE);
+        style_card(slot_box[i], 12);
         lv_obj_add_flag(slot_box[i], LV_OBJ_FLAG_CLICKABLE);
         lv_obj_add_event_cb(slot_box[i], slot_long_cb, LV_EVENT_LONG_PRESSED, (void *)(intptr_t)i);
-        slot_cap[i] = make_label(slot_box[i], &font_ui_12, COL_MUTED);
+        slot_cap[i] = make_label(slot_box[i], &font_ui_9, COL_MUTED);
         slot_val[i] = make_label(slot_box[i], &font_num_28, COL_FG);
-        slot_unit[i] = make_label(slot_box[i], &font_ui_12, COL_MUTED);
+        slot_unit[i] = make_label(slot_box[i], &font_ui_9, lv_color_hex(BIKE_HEX_UNIT));
         pass_touch(slot_cap[i]);
         pass_touch(slot_val[i]);
         pass_touch(slot_unit[i]);
     }
 
-    tur_btn = make_btn(metrics, "TUR", btn_open_menu_cb);
-    lv_obj_set_size(tur_btn, 56, 18);
-    lv_obj_align(tur_btn, LV_ALIGN_BOTTOM_MID, 0, -2);
+    single_box = lv_obj_create(scr_ride);
+    lv_obj_set_style_bg_opa(single_box, LV_OPA_TRANSP, 0);
+    lv_obj_set_style_border_width(single_box, 0, 0);
+    lv_obj_clear_flag(single_box, LV_OBJ_FLAG_SCROLLABLE);
+    lv_obj_add_flag(single_box, LV_OBJ_FLAG_CLICKABLE);
+    lv_obj_add_event_cb(single_box, slot_long_cb, LV_EVENT_LONG_PRESSED, (void *)(intptr_t)0);
+    single_cap = make_label(single_box, &font_ui_14, lv_color_hex(BIKE_HEX_SINGLE));
+    single_val = make_label(single_box, &font_num_108, COL_FG);
+    single_unit = make_label(single_box, &font_ui_18, COL_MUTED);
+    lv_obj_add_flag(single_box, LV_OBJ_FLAG_HIDDEN);
 
-    rec_dot = lv_obj_create(scr_ride);
-    lv_obj_set_size(rec_dot, 6, 6);
-    lv_obj_align(rec_dot, LV_ALIGN_TOP_MID, 28, 8);
-    lv_obj_set_style_bg_color(rec_dot, COL_REC, 0);
-    lv_obj_set_style_bg_opa(rec_dot, LV_OPA_COVER, 0);
-    lv_obj_set_style_radius(rec_dot, 3, 0);
-    lv_obj_set_style_border_width(rec_dot, 0, 0);
-    lv_obj_clear_flag(rec_dot, LV_OBJ_FLAG_SCROLLABLE);
-    lv_obj_add_flag(rec_dot, LV_OBJ_FLAG_HIDDEN);
+    speed_pill = lv_obj_create(scr_ride);
+    lv_obj_set_size(speed_pill, 168, 48);
+    lv_obj_set_style_radius(speed_pill, 24, 0);
+    lv_obj_set_style_bg_color(speed_pill, lv_color_hex(0x090C12), 0);
+    lv_obj_set_style_bg_opa(speed_pill, LV_OPA_90, 0);
+    lv_obj_set_style_border_color(speed_pill, lv_color_hex(0xFFFFFF), 0);
+    lv_obj_set_style_border_opa(speed_pill, LV_OPA_20, 0);
+    lv_obj_set_style_border_width(speed_pill, 1, 0);
+    lv_obj_clear_flag(speed_pill, LV_OBJ_FLAG_SCROLLABLE);
+    lv_obj_set_style_pad_all(speed_pill, 0, 0);
+    pill_cap = make_label(speed_pill, &font_ui_9, COL_MUTED);
+    lv_label_set_text(pill_cap, "FART");
+    lv_obj_set_pos(pill_cap, 16, 18);
+    pill_val = make_label(speed_pill, &font_num_32, COL_FG);
+    lv_obj_set_pos(pill_val, 52, 6);
+    pill_unit = make_label(speed_pill, &font_ui_12, lv_color_hex(0xB4BFCE));
+    lv_label_set_text(pill_unit, "km/t");
+    lv_obj_set_pos(pill_unit, 118, 18);
+    lv_obj_add_flag(speed_pill, LV_OBJ_FLAG_HIDDEN);
 
-    lbl_rec_state = make_label(scr_ride, &font_ui_12, COL_REC);
-    lv_obj_align(lbl_rec_state, LV_ALIGN_TOP_MID, 44, 5);
+    for (int i = 0; i < 6; i++) {
+        dots[i] = lv_obj_create(scr_ride);
+        lv_obj_set_size(dots[i], 5, 5);
+        lv_obj_set_style_radius(dots[i], 3, 0);
+        lv_obj_set_style_border_width(dots[i], 0, 0);
+        lv_obj_clear_flag(dots[i], LV_OBJ_FLAG_SCROLLABLE);
+        pass_touch(dots[i]);
+    }
+
+    nav_banner = lv_obj_create(scr_ride);
+    lv_obj_set_size(nav_banner, 228, 62);
+    lv_obj_set_pos(nav_banner, 6, 24);
+    lv_obj_set_style_radius(nav_banner, 14, 0);
+    lv_obj_set_style_bg_color(nav_banner, lv_color_hex(0x2458E5), 0);
+    lv_obj_set_style_bg_grad_color(nav_banner, lv_color_hex(0x153BAA), 0);
+    lv_obj_set_style_bg_grad_dir(nav_banner, LV_GRAD_DIR_HOR, 0);
+    lv_obj_set_style_border_width(nav_banner, 0, 0);
+    lv_obj_set_style_pad_all(nav_banner, 0, 0);
+    lv_obj_clear_flag(nav_banner, LV_OBJ_FLAG_SCROLLABLE);
+    pass_touch(nav_banner);
+    nav_icon = make_icon_canvas(nav_banner, &nav_icon_buf, 36, 36);
+    lv_obj_align(nav_icon, LV_ALIGN_LEFT_MID, 10, 0);
+    lbl_nav_dist = make_label(nav_banner, &font_ui_26, COL_FG);
+    lv_obj_set_pos(lbl_nav_dist, 54, 6);
+    lv_obj_set_width(lbl_nav_dist, 160);
+    lv_label_set_long_mode(lbl_nav_dist, LV_LABEL_LONG_CLIP);
+    lbl_nav_street = make_label(nav_banner, &font_ui_14, lv_color_hex(0xE0E8FF));
+    lv_obj_set_pos(lbl_nav_street, 54, 36);
+    lv_obj_set_width(lbl_nav_street, 160);
+    lv_label_set_long_mode(lbl_nav_street, LV_LABEL_LONG_DOT);
+    lv_obj_add_flag(nav_banner, LV_OBJ_FLAG_HIDDEN);
 
 #ifdef BIKE_SIM_DEMO
     demo_btn = lv_button_create(scr_ride);
-    lv_obj_set_size(demo_btn, 40, 16);
-    lv_obj_align(demo_btn, LV_ALIGN_TOP_LEFT, 26, 3);
-    lv_obj_set_style_bg_color(demo_btn, COL_CARD2, 0);
-    lv_obj_set_style_bg_opa(demo_btn, LV_OPA_70, 0);
+    lv_obj_set_size(demo_btn, 46, 16);
+    lv_obj_align(demo_btn, LV_ALIGN_BOTTOM_RIGHT, -6, -68);
+    lv_obj_set_style_bg_color(demo_btn, lv_color_hex(0x141A23), 0);
+    lv_obj_set_style_bg_opa(demo_btn, LV_OPA_80, 0);
     lv_obj_set_style_radius(demo_btn, 8, 0);
-    lv_obj_set_style_border_width(demo_btn, 0, 0);
     lv_obj_set_style_shadow_width(demo_btn, 0, 0);
-    lv_obj_set_style_pad_all(demo_btn, 0, 0);
     demo_lbl = lv_label_create(demo_btn);
     lv_label_set_text(demo_lbl, "DEMO");
-    lv_obj_set_style_text_font(demo_lbl, &font_ui_12, 0);
-    lv_obj_set_style_text_color(demo_lbl, COL_MUTED, 0);
+    lv_obj_set_style_text_font(demo_lbl, &font_ui_9, 0);
     lv_obj_center(demo_lbl);
     lv_obj_add_event_cb(demo_btn, btn_demo_cb, LV_EVENT_CLICKED, NULL);
 #endif
 
-    build_ride_menu();
-    build_picker(scr_ride);
-    /* Rebind picker buttons to the handler that reads user data. */
-    uint32_t n = lv_obj_get_child_count(field_picker);
-    for (uint32_t i = 0; i < n; i++) {
-        lv_obj_t *ch = lv_obj_get_child(field_picker, i);
-        if (lv_obj_check_type(ch, &lv_button_class)) {
-            lv_obj_remove_event_cb(ch, picker_choice_cb);
-            lv_obj_add_event_cb(ch, picker_btn_cb, LV_EVENT_CLICKED, NULL);
+    tur_scrim = lv_obj_create(scr_ride);
+    lv_obj_set_size(tur_scrim, 240, 320);
+    lv_obj_set_style_bg_color(tur_scrim, lv_color_hex(0x000000), 0);
+    lv_obj_set_style_bg_opa(tur_scrim, LV_OPA_60, 0);
+    lv_obj_set_style_border_width(tur_scrim, 0, 0);
+    lv_obj_add_flag(tur_scrim, LV_OBJ_FLAG_HIDDEN);
+    lv_obj_add_event_cb(tur_scrim, btn_close_tur_cb, LV_EVENT_CLICKED, NULL);
+
+    tur_sheet = lv_obj_create(scr_ride);
+    lv_obj_set_size(tur_sheet, 240, 192);
+    lv_obj_align(tur_sheet, LV_ALIGN_BOTTOM_MID, 0, 0);
+    lv_obj_set_style_bg_color(tur_sheet, lv_color_hex(BIKE_HEX_SHEET), 0);
+    lv_obj_set_style_radius(tur_sheet, 20, 0);
+    lv_obj_set_style_border_color(tur_sheet, lv_color_hex(0x2A3445), 0);
+    lv_obj_set_style_border_width(tur_sheet, 1, 0);
+    lv_obj_set_style_pad_all(tur_sheet, 0, 0);
+    lv_obj_clear_flag(tur_sheet, LV_OBJ_FLAG_SCROLLABLE);
+    lv_obj_add_flag(tur_sheet, LV_OBJ_FLAG_HIDDEN);
+    lv_obj_t *handle = lv_obj_create(tur_sheet);
+    lv_obj_set_size(handle, 32, 4);
+    lv_obj_align(handle, LV_ALIGN_TOP_MID, 0, 8);
+    lv_obj_set_style_bg_color(handle, lv_color_hex(0x465166), 0);
+    lv_obj_set_style_border_width(handle, 0, 0);
+    lv_obj_set_style_radius(handle, 2, 0);
+    lv_obj_t *tur_title = make_label(tur_sheet, &font_ui_17, COL_FG);
+    lv_label_set_text(tur_title, "Tur");
+    lv_obj_align(tur_title, LV_ALIGN_TOP_LEFT, 14, 24);
+    lbl_tur_time = make_label(tur_sheet, &font_ui_12, lv_color_hex(0xC1CAD8));
+    lv_label_set_text(lbl_tur_time, "0:00:00");
+    lv_obj_align(lbl_tur_time, LV_ALIGN_TOP_RIGHT, -14, 28);
+    tur_rec_dot = lv_obj_create(tur_sheet);
+    lv_obj_set_size(tur_rec_dot, 7, 7);
+    lv_obj_set_style_radius(tur_rec_dot, 4, 0);
+    lv_obj_set_style_bg_color(tur_rec_dot, lv_color_hex(0xFF4D5E), 0);
+    lv_obj_set_style_border_width(tur_rec_dot, 0, 0);
+    lv_obj_set_style_pad_all(tur_rec_dot, 0, 0);
+    lv_obj_clear_flag(tur_rec_dot, LV_OBJ_FLAG_SCROLLABLE);
+    lv_obj_align(tur_rec_dot, LV_ALIGN_TOP_RIGHT, -68, 32);
+
+    const char *acts[] = {"REC", "PAUSE", "LAP", "Stop"};
+    lv_event_cb_t cbs[] = {btn_rec_cb, btn_pause_cb, btn_lap_cb, btn_stop_cb};
+    uint32_t cols[] = {0xF02D58, 0x293342, 0x293342, 0x351B24};
+    for (int i = 0; i < 4; i++) {
+        lv_obj_t *b = lv_button_create(tur_sheet);
+        lv_obj_set_size(b, 52, 76);
+        lv_obj_set_pos(b, 10 + i * 57, 56);
+        lv_obj_set_style_bg_color(b, lv_color_hex(cols[i]), 0);
+        lv_obj_set_style_radius(b, 15, 0);
+        lv_obj_set_style_shadow_width(b, 0, 0);
+        lv_obj_set_style_pad_all(b, 0, 0);
+        if (i == 3) {
+            lv_obj_set_style_border_color(b, lv_color_hex(0xFF4D5E), 0);
+            lv_obj_set_style_border_opa(b, LV_OPA_50, 0);
+            lv_obj_set_style_border_width(b, 1, 0);
         }
+        lv_obj_t *icon = lv_obj_create(b);
+        lv_obj_set_style_border_width(icon, 0, 0);
+        lv_obj_set_style_bg_color(icon, i == 3 ? lv_color_hex(0xFF7480) : lv_color_hex(0xFFFFFF), 0);
+        lv_obj_set_style_pad_all(icon, 0, 0);
+        lv_obj_clear_flag(icon, LV_OBJ_FLAG_SCROLLABLE);
+        lv_obj_clear_flag(icon, LV_OBJ_FLAG_CLICKABLE);
+        if (i == 0) {
+            lv_obj_set_size(icon, 16, 16);
+            lv_obj_set_style_radius(icon, 8, 0);
+            lv_obj_align(icon, LV_ALIGN_TOP_MID, 0, 16);
+        } else if (i == 1) {
+            lv_obj_set_size(icon, 16, 16);
+            lv_obj_set_style_bg_opa(icon, LV_OPA_TRANSP, 0);
+            lv_obj_align(icon, LV_ALIGN_TOP_MID, 0, 16);
+            for (int p = 0; p < 2; p++) {
+                lv_obj_t *bar = lv_obj_create(icon);
+                lv_obj_set_size(bar, 5, 16);
+                lv_obj_set_pos(bar, p * 11, 0);
+                lv_obj_set_style_bg_color(bar, lv_color_hex(0xFFFFFF), 0);
+                lv_obj_set_style_border_width(bar, 0, 0);
+                lv_obj_set_style_radius(bar, 1, 0);
+                lv_obj_set_style_pad_all(bar, 0, 0);
+                lv_obj_clear_flag(bar, LV_OBJ_FLAG_SCROLLABLE);
+            }
+        } else if (i == 2) {
+            lv_obj_set_size(icon, 16, 16);
+            lv_obj_set_style_bg_opa(icon, LV_OPA_TRANSP, 0);
+            lv_obj_align(icon, LV_ALIGN_TOP_MID, 0, 16);
+            lv_obj_t *pole = lv_obj_create(icon);
+            lv_obj_set_size(pole, 2, 16);
+            lv_obj_set_pos(pole, 1, 0);
+            lv_obj_set_style_bg_color(pole, lv_color_hex(0xFFFFFF), 0);
+            lv_obj_set_style_border_width(pole, 0, 0);
+            lv_obj_set_style_radius(pole, 1, 0);
+            lv_obj_clear_flag(pole, LV_OBJ_FLAG_SCROLLABLE);
+            lv_obj_t *flag = lv_obj_create(icon);
+            lv_obj_set_size(flag, 11, 8);
+            lv_obj_set_pos(flag, 3, 1);
+            lv_obj_set_style_bg_color(flag, lv_color_hex(0xFFFFFF), 0);
+            lv_obj_set_style_border_width(flag, 0, 0);
+            lv_obj_set_style_radius(flag, 1, 0);
+            lv_obj_clear_flag(flag, LV_OBJ_FLAG_SCROLLABLE);
+        } else {
+            lv_obj_set_size(icon, 14, 14);
+            lv_obj_set_style_radius(icon, 2, 0);
+            lv_obj_align(icon, LV_ALIGN_TOP_MID, 0, 17);
+        }
+        lv_obj_t *l = lv_label_create(b);
+        lv_label_set_text(l, acts[i]);
+        lv_obj_set_style_text_font(l, &font_ui_11, 0);
+        lv_obj_set_style_text_color(l, i == 3 ? lv_color_hex(0xFF7480) : lv_color_hex(0xFFFFFF), 0);
+        lv_obj_align(l, LV_ALIGN_BOTTOM_MID, 0, -12);
+        lv_obj_add_event_cb(b, cbs[i], LV_EVENT_CLICKED, NULL);
+    }
+    lv_obj_t *luk = lv_button_create(tur_sheet);
+    lv_obj_set_size(luk, 220, 36);
+    lv_obj_align(luk, LV_ALIGN_BOTTOM_MID, 0, -12);
+    lv_obj_set_style_bg_color(luk, lv_color_hex(0x1B2330), 0);
+    lv_obj_set_style_radius(luk, 12, 0);
+    lv_obj_set_style_shadow_width(luk, 0, 0);
+    lv_obj_t *luk_l = lv_label_create(luk);
+    lv_label_set_text(luk_l, "Luk");
+    lv_obj_set_style_text_color(luk_l, lv_color_hex(0xC1CAD8), 0);
+    lv_obj_center(luk_l);
+    lv_obj_add_event_cb(luk, btn_close_tur_cb, LV_EVENT_CLICKED, NULL);
+}
+
+static void build_popup(void)
+{
+    popup = lv_obj_create(lv_layer_top());
+    lv_obj_set_size(popup, 228, 78);
+    lv_obj_set_pos(popup, 6, 24);
+    lv_obj_set_style_radius(popup, 16, 0);
+    lv_obj_set_style_bg_color(popup, lv_color_hex(0x0C111B), 0);
+    lv_obj_set_style_bg_opa(popup, LV_OPA_90, 0);
+    lv_obj_set_style_border_color(popup, lv_color_hex(0xFFFFFF), 0);
+    lv_obj_set_style_border_opa(popup, LV_OPA_20, 0);
+    lv_obj_set_style_border_width(popup, 1, 0);
+    lv_obj_set_style_pad_all(popup, 0, 0);
+    lv_obj_clear_flag(popup, LV_OBJ_FLAG_SCROLLABLE);
+    lv_obj_add_flag(popup, LV_OBJ_FLAG_HIDDEN);
+
+    popup_tile = lv_obj_create(popup);
+    lv_obj_set_size(popup_tile, 49, 49);
+    lv_obj_set_pos(popup_tile, 9, 8);
+    lv_obj_set_style_radius(popup_tile, 12, 0);
+    lv_obj_set_style_bg_color(popup_tile, lv_color_hex(0x2B60EF), 0);
+    lv_obj_set_style_bg_grad_color(popup_tile, lv_color_hex(0x1B43C4), 0);
+    lv_obj_set_style_bg_grad_dir(popup_tile, LV_GRAD_DIR_VER, 0);
+    lv_obj_set_style_border_width(popup_tile, 0, 0);
+    lv_obj_clear_flag(popup_tile, LV_OBJ_FLAG_SCROLLABLE);
+    popup_icon = make_icon_canvas(popup_tile, &popup_icon_buf, 37, 37);
+    lv_obj_center(popup_icon);
+
+    lbl_pop_dist = make_label(popup, &font_ui_28, COL_FG);
+    lv_obj_set_pos(lbl_pop_dist, 68, 8);
+    lbl_pop_street = make_label(popup, &font_ui_14, lv_color_hex(0xE4EAF5));
+    lv_obj_set_pos(lbl_pop_street, 68, 38);
+
+    pop_track = lv_obj_create(popup);
+    lv_obj_set_size(pop_track, 210, 4);
+    lv_obj_set_pos(pop_track, 9, 64);
+    lv_obj_set_style_bg_color(pop_track, lv_color_hex(0x2D374A), 0);
+    lv_obj_set_style_bg_opa(pop_track, LV_OPA_COVER, 0);
+    lv_obj_set_style_radius(pop_track, 4, 0);
+    lv_obj_set_style_border_width(pop_track, 0, 0);
+    lv_obj_set_style_pad_all(pop_track, 0, 0);
+    lv_obj_clear_flag(pop_track, LV_OBJ_FLAG_SCROLLABLE);
+    pop_fill = lv_obj_create(pop_track);
+    lv_obj_set_size(pop_fill, 105, 4);
+    lv_obj_set_pos(pop_fill, 0, 0);
+    lv_obj_set_style_bg_color(pop_fill, lv_color_hex(BIKE_HEX_ROUTE), 0);
+    lv_obj_set_style_bg_opa(pop_fill, LV_OPA_COVER, 0);
+    lv_obj_set_style_radius(pop_fill, 4, 0);
+    lv_obj_set_style_border_width(pop_fill, 0, 0);
+    lv_obj_set_style_pad_all(pop_fill, 0, 0);
+    lv_obj_clear_flag(pop_fill, LV_OBJ_FLAG_SCROLLABLE);
+
+    zoom_buf = malloc(lv_draw_buf_width_to_stride(218, LV_COLOR_FORMAT_NATIVE) * 150);
+    zoom_map = lv_canvas_create(popup);
+    lv_canvas_set_buffer(zoom_map, zoom_buf, 218, 150, LV_COLOR_FORMAT_NATIVE);
+    lv_obj_set_pos(zoom_map, 5, 62);
+    lv_obj_set_style_radius(zoom_map, 11, 0);
+    lv_obj_set_style_clip_corner(zoom_map, true, 0);
+    lv_obj_add_flag(zoom_map, LV_OBJ_FLAG_HIDDEN);
+    zoom_badge = make_label(popup, &font_ui_9, lv_color_hex(0xE1E6EF));
+    lv_label_set_text(zoom_badge, "Sving-zoom");
+    lv_obj_set_style_bg_color(zoom_badge, lv_color_hex(0x0A0E15), 0);
+    lv_obj_set_style_bg_opa(zoom_badge, LV_OPA_90, 0);
+    lv_obj_set_style_pad_hor(zoom_badge, 6, 0);
+    lv_obj_set_style_pad_ver(zoom_badge, 3, 0);
+    lv_obj_set_style_radius(zoom_badge, 5, 0);
+    lv_obj_set_pos(zoom_badge, 150, 68);
+    lv_obj_add_flag(zoom_badge, LV_OBJ_FLAG_HIDDEN);
+    zoom_scale = make_label(popup, &font_ui_9, lv_color_hex(0xE1E6EF));
+    lv_label_set_text(zoom_scale, "20 m");
+    lv_obj_set_pos(zoom_scale, 16, 128);
+    lv_obj_add_flag(zoom_scale, LV_OBJ_FLAG_HIDDEN);
+}
+
+static lv_obj_t *make_row(lv_obj_t *parent, int y, const char *title, lv_event_cb_t cb, int id)
+{
+    lv_obj_t *row = lv_obj_create(parent);
+    lv_obj_set_size(row, 228, 31);
+    lv_obj_set_pos(row, 6, y);
+    style_card(row, 10);
+    lv_obj_add_flag(row, LV_OBJ_FLAG_CLICKABLE);
+    lv_obj_add_event_cb(row, cb, LV_EVENT_CLICKED, (void *)(intptr_t)id);
+    lv_obj_t *lab = make_label(row, &font_ui_13, COL_FG);
+    lv_label_set_text(lab, title);
+    lv_obj_align(lab, LV_ALIGN_LEFT_MID, 11, 0);
+    return row;
+}
+
+static void build_menu(void)
+{
+    scr_menu = lv_obj_create(NULL);
+    style_screen(scr_menu);
+    lv_obj_t *back = make_label(scr_menu, &font_ui_17, COL_FG);
+    lv_label_set_text(back, "<");
+    lv_obj_set_pos(back, 10, 26);
+    lv_obj_add_flag(back, LV_OBJ_FLAG_CLICKABLE);
+    lv_obj_add_event_cb(back, btn_back_cb, LV_EVENT_CLICKED, NULL);
+    lv_obj_t *title = make_label(scr_menu, &font_ui_17, COL_FG);
+    lv_label_set_text(title, "Menu");
+    lv_obj_set_pos(title, 28, 26);
+
+    const char *names[] = {"Tur", "Datafelter", "Kortretning", "Sensorer", "Ruter", "Lysstyrke", "Sparetilstand"};
+    for (int i = 0; i < 7; i++) {
+        menu_rows[i] = make_row(scr_menu, 52 + i * 34, names[i], menu_row_cb, i);
+        menu_vals[i] = make_label(menu_rows[i], &font_ui_11, COL_MUTED);
+        lv_obj_align(menu_vals[i], LV_ALIGN_RIGHT_MID, i == 6 ? -40 : -18, 0);
+        if (i == 0) {
+            menu_rec_dot = lv_obj_create(menu_rows[i]);
+            lv_obj_set_size(menu_rec_dot, 6, 6);
+            lv_obj_align(menu_rec_dot, LV_ALIGN_RIGHT_MID, -62, 0);
+            lv_obj_set_style_radius(menu_rec_dot, 3, 0);
+            lv_obj_set_style_bg_color(menu_rec_dot, lv_color_hex(0xFF4D5E), 0);
+            lv_obj_set_style_border_width(menu_rec_dot, 0, 0);
+            lv_obj_clear_flag(menu_rec_dot, LV_OBJ_FLAG_SCROLLABLE);
+            lv_obj_add_flag(menu_rec_dot, LV_OBJ_FLAG_HIDDEN);
+        }
+        if (i < 6) {
+            lv_obj_t *chev = make_label(menu_rows[i], &font_ui_12, lv_color_hex(0x8490A3));
+            lv_label_set_text(chev, ">");
+            lv_obj_align(chev, LV_ALIGN_RIGHT_MID, -8, 0);
+        }
+    }
+    lv_obj_add_event_cb(menu_rows[6], spare_long_cb, LV_EVENT_LONG_PRESSED, NULL);
+    menu_leaf = make_icon_canvas(menu_rows[6], &menu_leaf_buf, 12, 12);
+    lv_obj_align(menu_leaf, LV_ALIGN_LEFT_MID, 10, 0);
+    draw_leaf_icon(menu_leaf, 12, lv_color_hex(0xA3AEBF));
+    lv_obj_align(lv_obj_get_child(menu_rows[6], 0), LV_ALIGN_LEFT_MID, 26, 0);
+    spare_switch = lv_obj_create(menu_rows[6]);
+    lv_obj_set_size(spare_switch, 27, 16);
+    lv_obj_align(spare_switch, LV_ALIGN_RIGHT_MID, -8, 0);
+    lv_obj_set_style_radius(spare_switch, 10, 0);
+    lv_obj_set_style_bg_color(spare_switch, lv_color_hex(0x303A4C), 0);
+    lv_obj_set_style_border_width(spare_switch, 1, 0);
+    lv_obj_set_style_border_color(spare_switch, lv_color_hex(0x536075), 0);
+    lv_obj_clear_flag(spare_switch, LV_OBJ_FLAG_SCROLLABLE);
+    pass_touch(spare_switch);
+    spare_knob = lv_obj_create(spare_switch);
+    lv_obj_set_size(spare_knob, 10, 10);
+    lv_obj_align(spare_knob, LV_ALIGN_LEFT_MID, 2, 0);
+    lv_obj_set_style_radius(spare_knob, 5, 0);
+    lv_obj_set_style_bg_color(spare_knob, lv_color_hex(0xD5DCE7), 0);
+    lv_obj_set_style_border_width(spare_knob, 0, 0);
+    lv_obj_clear_flag(spare_knob, LV_OBJ_FLAG_SCROLLABLE);
+
+    lv_obj_t *attr = make_label(scr_menu, &font_ui_9, lv_color_hex(0x929DAE));
+    lv_label_set_text(attr, "Kortdata © OpenStreetMap-bidragydere");
+    lv_obj_align(attr, LV_ALIGN_BOTTOM_MID, 0, -10);
+}
+
+static const char *field_unit_hint(uint8_t id)
+{
+    switch (id) {
+    case BIKE_FIELD_SPEED:
+    case BIKE_FIELD_AVG_SPEED:
+        return "km/t";
+    case BIKE_FIELD_HR:
+        return "bpm";
+    case BIKE_FIELD_POWER:
+        return "W";
+    case BIKE_FIELD_CADENCE:
+        return "rpm";
+    case BIKE_FIELD_DISTANCE:
+    case BIKE_FIELD_REMAINING:
+        return "km";
+    case BIKE_FIELD_TIME:
+    case BIKE_FIELD_LAP_TIME:
+        return "t:mm:ss";
+    case BIKE_FIELD_ELEV:
+        return "m";
+    default:
+        return "";
     }
 }
 
-static void build_nav(void)
+static const char *field_title(uint8_t id)
 {
-    scr_nav = lv_obj_create(NULL);
-    style_screen(scr_nav);
-    bind_input(scr_nav);
-
-    lv_obj_t *title = make_label(scr_nav, &font_ui_12, COL_MUTED);
-    lv_label_set_text(title, "NAVIGATION");
-    lv_obj_align(title, LV_ALIGN_TOP_MID, 0, 6);
-
-    nav_buf = malloc(lv_draw_buf_width_to_stride(MAP_NAV_W, LV_COLOR_FORMAT_NATIVE) * MAP_NAV_H);
-    nav_canvas = lv_canvas_create(scr_nav);
-    lv_canvas_set_buffer(nav_canvas, nav_buf, MAP_NAV_W, MAP_NAV_H, LV_COLOR_FORMAT_NATIVE);
-    lv_obj_align(nav_canvas, LV_ALIGN_TOP_MID, 0, 24);
-    style_map(nav_canvas);
-    pass_touch(nav_canvas);
-
-    nav_banner = make_banner(scr_nav, &nav_icon, &nav_icon_buf, &lbl_nav_dist, &lbl_nav_street, 30);
-
-    lbl_off = make_label(scr_nav, &font_ui_12, COL_BAD);
-    lv_obj_align(lbl_off, LV_ALIGN_BOTTOM_MID, 0, -36);
-
-    lbl_remain = make_label(scr_nav, &font_ui_16, COL_FG);
-    lv_obj_align(lbl_remain, LV_ALIGN_BOTTOM_LEFT, 14, -12);
-    lbl_eta = make_label(scr_nav, &font_ui_16, COL_FG);
-    lv_obj_align(lbl_eta, LV_ALIGN_BOTTOM_RIGHT, -14, -12);
+    switch (id) {
+    case BIKE_FIELD_SPEED:
+        return "Fart";
+    case BIKE_FIELD_HR:
+        return "Puls";
+    case BIKE_FIELD_POWER:
+        return "Effekt";
+    case BIKE_FIELD_CADENCE:
+        return "Kadence";
+    case BIKE_FIELD_DISTANCE:
+        return "Distance";
+    case BIKE_FIELD_TIME:
+        return "Tid";
+    case BIKE_FIELD_ELEV:
+        return "Højde";
+    default:
+        return bike_field_caption(id);
+    }
 }
 
-static lv_obj_t *make_panel(lv_obj_t *scr, int y, int h)
+static void build_picker(void)
 {
-    lv_obj_t *p = lv_obj_create(scr);
-    lv_obj_set_size(p, 224, h);
-    lv_obj_align(p, LV_ALIGN_TOP_MID, 0, y);
-    lv_obj_set_style_bg_color(p, COL_CARD, 0);
-    lv_obj_set_style_bg_opa(p, LV_OPA_80, 0);
-    lv_obj_set_style_radius(p, 18, 0);
-    lv_obj_set_style_border_width(p, 0, 0);
-    lv_obj_set_style_pad_all(p, 12, 0);
-    lv_obj_clear_flag(p, LV_OBJ_FLAG_SCROLLABLE);
-    pass_touch(p);
-    return p;
-}
+    scr_picker = lv_obj_create(NULL);
+    style_screen(scr_picker);
+    lv_obj_t *back = make_label(scr_picker, &font_ui_17, COL_FG);
+    lv_label_set_text(back, "<");
+    lv_obj_set_pos(back, 10, 26);
+    lv_obj_add_flag(back, LV_OBJ_FLAG_CLICKABLE);
+    lv_obj_add_event_cb(back, btn_back_cb, LV_EVENT_CLICKED, NULL);
+    lv_obj_t *title = make_label(scr_picker, &font_ui_17, COL_FG);
+    lv_label_set_text(title, "Vælg datafelt");
+    lv_obj_set_pos(title, 28, 24);
+    picker_sub = make_label(scr_picker, &font_ui_11, COL_MUTED);
+    lv_label_set_text(picker_sub, "Felt 2");
+    lv_obj_set_pos(picker_sub, 28, 44);
 
-static lv_obj_t *add_metric_row(lv_obj_t *panel, const char *caption, int y)
-{
-    lv_obj_t *cap = make_label(panel, &font_ui_12, COL_MUTED);
-    lv_label_set_text(cap, caption);
-    lv_obj_align(cap, LV_ALIGN_TOP_LEFT, 0, y);
-    lv_obj_t *val = make_label(panel, &font_ui_16, COL_FG);
-    lv_obj_align(val, LV_ALIGN_TOP_RIGHT, 0, y - 2);
-    return val;
+    for (int i = 0; i < BIKE_FIELD_COUNT; i++) {
+        picker_rows[i] = make_row(scr_picker, 64 + i * 35, field_title((uint8_t)i), picker_choice_cb, i);
+        lv_obj_set_height(picker_rows[i], 31);
+        lv_obj_t *unit = make_label(picker_rows[i], &font_ui_11, lv_color_hex(BIKE_HEX_UNIT));
+        lv_label_set_text(unit, field_unit_hint((uint8_t)i));
+        lv_obj_align(unit, LV_ALIGN_RIGHT_MID, -28, 0);
+        picker_checks[i] = lv_obj_create(picker_rows[i]);
+        lv_obj_set_size(picker_checks[i], 17, 17);
+        lv_obj_align(picker_checks[i], LV_ALIGN_RIGHT_MID, -8, 0);
+        lv_obj_set_style_radius(picker_checks[i], 9, 0);
+        lv_obj_set_style_bg_color(picker_checks[i], lv_color_hex(0x3D6DE8), 0);
+        lv_obj_set_style_border_width(picker_checks[i], 0, 0);
+        lv_obj_clear_flag(picker_checks[i], LV_OBJ_FLAG_SCROLLABLE);
+        lv_obj_t *mark = lv_obj_create(picker_checks[i]);
+        lv_obj_set_size(mark, 8, 5);
+        lv_obj_center(mark);
+        lv_obj_set_style_bg_opa(mark, LV_OPA_TRANSP, 0);
+        lv_obj_set_style_border_color(mark, lv_color_hex(0xFFFFFF), 0);
+        lv_obj_set_style_border_width(mark, 2, 0);
+        lv_obj_set_style_border_side(mark, LV_BORDER_SIDE_LEFT | LV_BORDER_SIDE_BOTTOM, 0);
+        lv_obj_set_style_radius(mark, 0, 0);
+        lv_obj_set_style_transform_rotation(mark, -450, 0);
+        lv_obj_clear_flag(mark, LV_OBJ_FLAG_SCROLLABLE);
+        lv_obj_add_flag(picker_checks[i], LV_OBJ_FLAG_HIDDEN);
+    }
 }
 
 static void build_sens(void)
 {
     scr_sens = lv_obj_create(NULL);
     style_screen(scr_sens);
-    bind_input(scr_sens);
-    lv_obj_t *title = make_label(scr_sens, &font_ui_16, COL_MUTED);
-    lv_label_set_text(title, "SENSORER");
-    lv_obj_align(title, LV_ALIGN_TOP_MID, 0, 12);
-    lv_obj_t *panel = make_panel(scr_sens, 42, 196);
-    lbl_sens_hr = add_metric_row(panel, "PULS", 4);
-    lbl_sens_cad = add_metric_row(panel, "KADENCE", 52);
-    lbl_sens_pwr = add_metric_row(panel, "EFFEKT", 100);
-    lbl_sens_state = make_label(panel, &font_ui_12, COL_MUTED);
-    lv_obj_align(lbl_sens_state, LV_ALIGN_BOTTOM_LEFT, 0, 0);
-    lv_obj_t *b = make_btn(scr_sens, "Scan / par", btn_scan_cb);
-    lv_obj_set_size(b, 156, 42);
-    lv_obj_align(b, LV_ALIGN_BOTTOM_MID, 0, -14);
+    lv_obj_t *back = make_label(scr_sens, &font_ui_17, COL_FG);
+    lv_label_set_text(back, "<");
+    lv_obj_set_pos(back, 10, 26);
+    lv_obj_add_flag(back, LV_OBJ_FLAG_CLICKABLE);
+    lv_obj_add_event_cb(back, btn_back_cb, LV_EVENT_CLICKED, NULL);
+    lv_obj_t *title = make_label(scr_sens, &font_ui_17, COL_FG);
+    lv_label_set_text(title, "Sensorer");
+    lv_obj_set_pos(title, 28, 26);
+    lbl_sens_hr = make_label(scr_sens, &font_ui_16, COL_FG);
+    lv_obj_set_pos(lbl_sens_hr, 16, 70);
+    lbl_sens_cad = make_label(scr_sens, &font_ui_16, COL_FG);
+    lv_obj_set_pos(lbl_sens_cad, 16, 104);
+    lbl_sens_pwr = make_label(scr_sens, &font_ui_16, COL_FG);
+    lv_obj_set_pos(lbl_sens_pwr, 16, 138);
 }
 
-static void refresh_fields_page(void)
+static void build_spec(void)
 {
-    if (fields_page == NULL || g_app == NULL) {
-        return;
+    scr_spec = lv_obj_create(NULL);
+    lv_obj_set_style_bg_color(scr_spec, lv_color_hex(0x0B0B0D), 0);
+    lv_obj_set_style_pad_all(scr_spec, 0, 0);
+    lv_obj_clear_flag(scr_spec, LV_OBJ_FLAG_SCROLLABLE);
+    lv_obj_t *title = make_label(scr_spec, &font_ui_18, lv_color_hex(0xFFFFFF));
+    lv_label_set_text(title, "Sparetilstand");
+    lv_obj_set_pos(title, 40, 14);
+    lv_obj_t *leaf = make_icon_canvas(scr_spec, &spec_leaf_buf, 22, 22);
+    lv_obj_set_pos(leaf, 12, 16);
+    draw_leaf_icon(leaf, 22, lv_color_hex(0xD0D0D0));
+    lv_obj_t *sub = make_label(scr_spec, &font_ui_9, lv_color_hex(0x929292));
+    lv_label_set_text(sub, "Specifikation - batterisparetilstand");
+    lv_obj_set_pos(sub, 40, 38);
+    lv_obj_set_width(sub, 190);
+    lv_label_set_long_mode(sub, LV_LABEL_LONG_CLIP);
+    const char *left[] = {"Udseende", "Baggrundslys", "Skærmopdatering", "Kortopdatering", "CPU",
+                          "GPS", "BLE-sensorer", "Effekter", "Wi-Fi"};
+    const char *right[] = {"Gråtonet UI", "Dæmpet, 30%", "~1 fps", "Hvert 5. sek.", "240-80 MHz",
+                           "1 Hz, strømspare", "Længere intervaller", "Ingen animation/glow", "Fra"};
+    for (int i = 0; i < 9; i++) {
+        lv_obj_t *a = make_label(scr_spec, &font_ui_9, lv_color_hex(0x9C9CA0));
+        lv_label_set_text(a, left[i]);
+        lv_obj_set_pos(a, 12, 58 + i * 19);
+        lv_obj_t *b = make_label(scr_spec, &font_ui_9, lv_color_hex(0xE0E0E0));
+        lv_label_set_text(b, right[i]);
+        lv_obj_set_width(b, 120);
+        lv_obj_set_style_text_align(b, LV_TEXT_ALIGN_RIGHT, 0);
+        lv_label_set_long_mode(b, LV_LABEL_LONG_CLIP);
+        lv_obj_align(b, LV_ALIGN_TOP_RIGHT, -12, 58 + i * 19);
     }
-    uint32_t n = lv_obj_get_child_count(fields_page);
-    for (uint32_t i = 0; i < n; i++) {
-        lv_obj_t *ch = lv_obj_get_child(fields_page, i);
-        int slot = (int)(intptr_t)lv_obj_get_user_data(ch);
-        if (slot >= 1 && slot <= BIKE_FIELD_SLOTS && lv_obj_check_type(ch, &lv_button_class)) {
-            lv_obj_t *lab = lv_obj_get_child(ch, 0);
-            if (lab) {
-                char buf[32];
-                snprintf(buf, sizeof(buf), "%d  %s", slot, bike_field_caption(g_app->ui.slot[slot - 1]));
-                lv_label_set_text(lab, buf);
-            }
-        }
+    lv_obj_t *auto_t = make_label(scr_spec, &font_ui_9, lv_color_hex(0xE0E0E0));
+    lv_label_set_text(auto_t, "Valgfri auto-slukning");
+    lv_obj_set_pos(auto_t, 12, 236);
+    lv_obj_add_flag(auto_t, LV_OBJ_FLAG_CLICKABLE);
+    lv_obj_add_event_cb(auto_t, spare_long_cb, LV_EVENT_CLICKED, NULL);
+    lv_obj_t *auto_s = make_label(scr_spec, &font_ui_9, lv_color_hex(0xA5A5A8));
+    lv_label_set_text(auto_s, "Skærmen vækkes af sving-popup eller tryk");
+    lv_obj_set_pos(auto_s, 12, 250);
+    lv_obj_t *batt = make_label(scr_spec, &font_ui_11, lv_color_hex(0xFFFFFF));
+    lv_label_set_text(batt, "ca. 2x længere batteritid (estimat)");
+    lv_obj_align(batt, LV_ALIGN_BOTTOM_MID, 0, -18);
+    lv_obj_add_flag(leaf, LV_OBJ_FLAG_CLICKABLE);
+    lv_obj_add_event_cb(leaf, btn_back_cb, LV_EVENT_CLICKED, NULL);
+    lv_obj_add_flag(title, LV_OBJ_FLAG_CLICKABLE);
+    lv_obj_add_event_cb(title, btn_back_cb, LV_EVENT_CLICKED, NULL);
+    for (int i = 0; i < 9; i++) {
+        lv_obj_t *line = lv_obj_create(scr_spec);
+        lv_obj_set_size(line, 216, 1);
+        lv_obj_set_pos(line, 12, 74 + i * 19);
+        lv_obj_set_style_bg_color(line, lv_color_hex(0x2A2A2E), 0);
+        lv_obj_set_style_border_width(line, 0, 0);
+        lv_obj_set_style_radius(line, 0, 0);
+        lv_obj_clear_flag(line, LV_OBJ_FLAG_SCROLLABLE);
     }
-}
-
-static void fields_slot_cb(lv_event_t *e)
-{
-    lv_obj_t *b = lv_event_get_target(e);
-    int slot = (int)(intptr_t)lv_obj_get_user_data(b);
-    if (slot >= 1 && slot <= BIKE_FIELD_SLOTS) {
-        picker_slot = slot - 1;
-        set_picker_open(true);
-        lv_obj_move_foreground(field_picker);
-    }
-}
-
-static void set_fields_page(bool open)
-{
-    fields_page_open = open;
-    if (fields_page == NULL) {
-        return;
-    }
-    if (open) {
-        refresh_fields_page();
-        lv_obj_clear_flag(fields_page, LV_OBJ_FLAG_HIDDEN);
-        lv_obj_move_foreground(fields_page);
-        if (field_picker) {
-            lv_obj_set_parent(field_picker, scr_set);
-        }
-    } else {
-        lv_obj_add_flag(fields_page, LV_OBJ_FLAG_HIDDEN);
-        set_picker_open(false);
-        if (field_picker) {
-            lv_obj_set_parent(field_picker, scr_ride);
-        }
-    }
-}
-
-static void build_fields_page(void)
-{
-    fields_page = lv_obj_create(scr_set);
-    lv_obj_set_size(fields_page, 240, 320);
-    lv_obj_align(fields_page, LV_ALIGN_CENTER, 0, 0);
-    lv_obj_set_style_bg_color(fields_page, COL_BG, 0);
-    lv_obj_set_style_bg_opa(fields_page, LV_OPA_COVER, 0);
-    lv_obj_set_style_border_width(fields_page, 0, 0);
-    lv_obj_set_style_pad_all(fields_page, 0, 0);
-    lv_obj_set_style_radius(fields_page, 0, 0);
-    lv_obj_clear_flag(fields_page, LV_OBJ_FLAG_SCROLLABLE);
-    lv_obj_add_flag(fields_page, LV_OBJ_FLAG_HIDDEN);
-
-    lv_obj_t *title = make_label(fields_page, &font_ui_16, COL_MUTED);
-    lv_label_set_text(title, "DATAFELTER");
-    lv_obj_align(title, LV_ALIGN_TOP_MID, 0, 10);
-
-    lv_obj_t *b2 = make_btn(fields_page, "2", btn_layout_cb);
-    lv_obj_set_size(b2, 64, 32);
-    lv_obj_align(b2, LV_ALIGN_TOP_LEFT, 16, 40);
-    lv_obj_add_event_cb(b2, btn_layout_cb, LV_EVENT_CLICKED, (void *)(uintptr_t)2);
-    lv_obj_t *b4 = make_btn(fields_page, "4", btn_layout_cb);
-    lv_obj_set_size(b4, 64, 32);
-    lv_obj_align(b4, LV_ALIGN_TOP_MID, 0, 40);
-    lv_obj_add_event_cb(b4, btn_layout_cb, LV_EVENT_CLICKED, (void *)(uintptr_t)4);
-    lv_obj_t *b6 = make_btn(fields_page, "6", btn_layout_cb);
-    lv_obj_set_size(b6, 64, 32);
-    lv_obj_align(b6, LV_ALIGN_TOP_RIGHT, -16, 40);
-    lv_obj_add_event_cb(b6, btn_layout_cb, LV_EVENT_CLICKED, (void *)(uintptr_t)6);
-
-    for (int i = 0; i < BIKE_FIELD_SLOTS; i++) {
-        lv_obj_t *b = make_btn(fields_page, "FELT", fields_slot_cb);
-        lv_obj_set_size(b, 208, 28);
-        lv_obj_align(b, LV_ALIGN_TOP_MID, 0, 84 + i * 32);
-        lv_obj_set_user_data(b, (void *)(intptr_t)(i + 1));
-        lv_obj_add_event_cb(b, fields_slot_cb, LV_EVENT_CLICKED, NULL);
-    }
-
-    lv_obj_t *back = make_btn(fields_page, "Tilbage", btn_fields_back_cb);
-    lv_obj_set_size(back, 100, 32);
-    lv_obj_align(back, LV_ALIGN_BOTTOM_MID, 0, -10);
-}
-
-static void build_set(void)
-{
-    scr_set = lv_obj_create(NULL);
-    style_screen(scr_set);
-    bind_input(scr_set);
-    lv_obj_t *title = make_label(scr_set, &font_ui_16, COL_MUTED);
-    lv_label_set_text(title, "INDSTILLINGER");
-    lv_obj_align(title, LV_ALIGN_TOP_MID, 0, 10);
-    lv_obj_t *panel = make_panel(scr_set, 36, 168);
-    lbl_set_light = add_metric_row(panel, "LYS", 0);
-    lbl_set_dim = add_metric_row(panel, "DÆMP", 24);
-    lbl_set_pause = add_metric_row(panel, "AUTO PAUSE", 48);
-    lbl_set_ble = add_metric_row(panel, "BLE", 72);
-    lbl_set_batt = add_metric_row(panel, "BATTERI", 96);
-    lbl_set_map = add_metric_row(panel, "KORT", 120);
-    lbl_set_layout = NULL;
-    lv_obj_t *about = make_label(scr_set, &font_ui_12, COL_MUTED);
-    lv_label_set_text(about, "Kortdata © OpenStreetMap, ODbL");
-    lv_obj_align(about, LV_ALIGN_BOTTOM_MID, 0, -84);
-    lv_obj_t *bf = make_btn(scr_set, "Datafelter", btn_fields_cb);
-    lv_obj_set_size(bf, 208, 32);
-    lv_obj_align(bf, LV_ALIGN_BOTTOM_MID, 0, -46);
-    lv_obj_t *bb = make_btn(scr_set, "Lys", btn_bright_cb);
-    lv_obj_set_size(bb, 68, 32);
-    lv_obj_align(bb, LV_ALIGN_BOTTOM_LEFT, 10, -10);
-    lv_obj_t *bm = make_btn(scr_set, "Kort", btn_map_cb);
-    lv_obj_set_size(bm, 68, 32);
-    lv_obj_align(bm, LV_ALIGN_BOTTOM_MID, 0, -10);
-    lv_obj_t *bw = make_btn(scr_set, "BLE", btn_wake_cb);
-    lv_obj_set_size(bw, 68, 32);
-    lv_obj_align(bw, LV_ALIGN_BOTTOM_RIGHT, -10, -10);
-    build_fields_page();
+    lv_obj_t *batt_box = lv_obj_create(scr_spec);
+    lv_obj_set_size(batt_box, 216, 36);
+    lv_obj_align(batt_box, LV_ALIGN_BOTTOM_MID, 0, -12);
+    lv_obj_set_style_bg_color(batt_box, lv_color_hex(0x161616), 0);
+    lv_obj_set_style_border_color(batt_box, lv_color_hex(0x2C2C30), 0);
+    lv_obj_set_style_border_width(batt_box, 1, 0);
+    lv_obj_set_style_radius(batt_box, 12, 0);
+    lv_obj_clear_flag(batt_box, LV_OBJ_FLAG_SCROLLABLE);
+    lv_obj_set_parent(batt, batt_box);
+    lv_obj_center(batt);
 }
 
 void bike_ui_init(bike_app_t *app)
 {
     g_app = app;
-    g_heading_up = app->ui.heading_up ? true : false;
+    g_heading_up = app->ui.heading_up != 0;
+    bike_theme_set_saving(app->ui.spare != 0);
     build_ride();
-    build_nav();
+    build_menu();
+    build_picker();
     build_sens();
-    build_set();
-    layout_ride_fields();
+    build_spec();
+    build_status();
+    build_popup();
+    apply_theme();
     lv_screen_load(scr_ride);
+    lv_obj_move_foreground(status);
 }
 
-static void refresh_banner(bike_app_t *app, lv_obj_t *icon, bike_turn_t *shown, lv_obj_t *dist, lv_obj_t *street)
+static void format_turn_dist(bike_app_t *app, char *buf, size_t n)
 {
-    char buf[48];
-    bike_turn_t turn = app->route.count < 2 ? BIKE_TURN_NONE : app->nav.next_turn;
-    if (*shown != turn) {
-        draw_turn_icon(icon, turn);
-        *shown = turn;
-    }
-    if (app->route.count < 2) {
-        lv_label_set_text(dist, "INGEN RUTE");
-        lv_label_set_text(street, "");
-        return;
-    }
-    if (app->nav.off_route) {
-        lv_label_set_text(dist, "UDEN FOR RUTE");
-        lv_label_set_text(street, "");
-        return;
-    }
-    if (app->nav.next_turn_m >= 1000.0) {
-        snprintf(buf, sizeof(buf), "%.1f km", app->nav.next_turn_m / 1000.0);
+    double m = force_zoom ? 80.0 : force_popup ? 150.0 : app->nav.next_turn_m;
+    if (m >= 1000.0) {
+        snprintf(buf, n, "%.1f km", m / 1000.0);
     } else {
-        snprintf(buf, sizeof(buf), "%.0f m", app->nav.next_turn_m);
+        snprintf(buf, n, "%.0f m", m);
     }
-    lv_label_set_text(dist, buf);
-    const char *name = street_for_turn(app);
-    lv_label_set_text(street, name != NULL ? name : bike_turn_label(app->nav.next_turn));
 }
 
-static bool map_needs_redraw(bike_app_t *app, int zoom)
+static bool map_needs_redraw(bike_app_t *app)
 {
-    if (app->route.count != last_route_count || zoom != last_map_zoom) {
+    uint32_t now = bike_board_millis();
+    if (app->ui.spare && (now - last_map_ms) < 5000 && last_map_zoom == g_ride_zoom) {
+        return false;
+    }
+    if (app->route.count != last_route_count || g_ride_zoom != last_map_zoom) {
         return true;
     }
     if (fabs(app->fix.lat_deg - last_map_lat) > 0.00001 || fabs(app->fix.lon_deg - last_map_lon) > 0.00001) {
@@ -1323,154 +1681,392 @@ static bool map_needs_redraw(bike_app_t *app, int zoom)
     if (bike_map_heading_settling()) {
         return true;
     }
-    if (g_heading_up && fabsf(app->fix.course_deg - last_map_course) > 0.6f) {
+    if (fabsf(app->fix.course_deg - last_map_course) > 0.8f) {
         return true;
     }
-    if (!g_heading_up && fabsf(app->fix.course_deg - last_map_course) > 2.0f) {
-        return true;
+    return last_map_zoom < 0;
+}
+
+static void pin_overlays(void)
+{
+    lv_obj_t *scr = lv_screen_active();
+    if (status && lv_obj_get_parent(status) != scr) {
+        lv_obj_set_parent(status, scr);
     }
-    return false;
+    if (popup && lv_obj_get_parent(popup) != scr) {
+        lv_obj_set_parent(popup, scr);
+    }
+    if (status) {
+        if (spec_open) {
+            lv_obj_add_flag(status, LV_OBJ_FLAG_HIDDEN);
+        } else {
+            lv_obj_clear_flag(status, LV_OBJ_FLAG_HIDDEN);
+            lv_obj_move_foreground(status);
+        }
+    }
+    if (popup && !lv_obj_has_flag(popup, LV_OBJ_FLAG_HIDDEN)) {
+        lv_obj_move_foreground(popup);
+        if (status && !spec_open) {
+            lv_obj_move_foreground(status);
+        }
+    }
 }
 
 void bike_ui_refresh(bike_app_t *app)
 {
-    char buf[64];
+    char buf[48];
     char unit[12];
-    lv_obj_t *want = scr_ride;
-    lv_screen_load_anim_t anim = LV_SCR_LOAD_ANIM_FADE_IN;
-    if (app->screen == BIKE_SCREEN_NAV) {
-        want = scr_nav;
-    } else if (app->screen == BIKE_SCREEN_SENSORS) {
-        want = scr_sens;
-    } else if (app->screen == BIKE_SCREEN_SETTINGS) {
-        want = scr_set;
+    uint32_t now = bike_board_millis();
+    if (app->ui.spare && last_ui_ms != 0 && (now - last_ui_ms) < 1000 && !force_popup) {
+        return;
     }
-    if (shown_screen != app->screen) {
-        set_menu_open(false);
-        set_fields_page(false);
-        set_picker_open(false);
-        if (shown_screen == BIKE_SCREEN_COUNT) {
-            lv_screen_load(want);
-        } else {
-            lv_screen_load_anim(want, anim, 200, 0, false);
-        }
-        shown_screen = app->screen;
-        bike_map_invalidate();
-    }
+    last_ui_ms = now;
+    pin_overlays();
 
+    if (app->ui.spare != shown_spare) {
+        apply_theme();
+    }
     if (app->ui.layout != shown_layout || memcmp(app->ui.slot, shown_slots, BIKE_FIELD_SLOTS) != 0) {
-        layout_ride_fields();
+        layout_ride();
     }
     g_heading_up = app->ui.heading_up != 0;
 
     snprintf(buf, sizeof(buf), "%02d:%02d", app->clock_h, app->clock_m);
     lv_label_set_text(lbl_clock, buf);
+    uint8_t bars = 3;
 #ifdef BIKE_SIM_DEMO
-    {
-        bool live = app->fix.has_fix || !bike_sim_demo_playing();
-        draw_wifi_icon(gps_icon, wifi_bars(live, live ? (app->fix.satellites ? app->fix.satellites : 10) : 0));
-    }
+    bars = (app->fix.has_fix || !bike_sim_demo_playing()) ? 3 : 0;
 #else
-    draw_wifi_icon(gps_icon, wifi_bars(app->fix.has_fix, app->fix.satellites));
+    bars = app->fix.has_fix ? 3 : 1;
 #endif
-
+    if (!bike_theme_saving()) {
+        draw_wifi_icon(gps_icon, bars);
+    }
     int pct = (int)app->battery_pct;
-    if (pct < 0) {
-        pct = 0;
+    if (pct < 8) {
+        pct = 8;
     }
     if (pct > 100) {
         pct = 100;
     }
-    int fill_w = 2 + (pct * 10) / 100;
-    lv_obj_set_width(batt_fill, fill_w);
-    lv_obj_set_style_bg_color(batt_fill, pct < 20 ? COL_BAD : COL_GHOST, 0);
+    lv_obj_set_width(batt_fill, 2 + (pct * 12) / 100);
 
-    uint32_t now = bike_board_millis();
-    for (int i = 0; i < app->ui.layout && i < BIKE_FIELD_SLOTS; i++) {
+    bool popup_on = turn_active(app) && !menu_open && !picker_open && !sens_open && !spec_open;
+    bool zoom = popup_on && zoom_active(app);
+    static bool was_popup, was_zoom;
+    if (popup_on != was_popup || zoom != was_zoom) {
+        layout_ride();
+        was_popup = popup_on;
+        was_zoom = zoom;
+        if (popup_on) {
+            bike_power_activity(&app->power, now);
+        }
+    }
+
+    if (popup_on) {
+        lv_obj_clear_flag(popup, LV_OBJ_FLAG_HIDDEN);
+        lv_obj_move_foreground(popup);
+        lv_obj_move_foreground(status);
+        bike_turn_t turn = force_popup || force_zoom ? BIKE_TURN_RIGHT : app->nav.next_turn;
+        if (shown_pop_turn != turn) {
+            draw_turn_icon(popup_icon, zoom ? 30 : 37, turn);
+            shown_pop_turn = turn;
+        }
+        format_turn_dist(app, buf, sizeof(buf));
+        lv_label_set_text(lbl_pop_dist, buf);
+        const char *street = street_for_turn(app);
+        lv_obj_set_width(lbl_pop_street, 148);
+    lv_label_set_long_mode(lbl_pop_street, LV_LABEL_LONG_DOT);
+    lv_label_set_text(lbl_pop_street, street ? street : bike_turn_label(turn));
+        double dist = force_zoom ? 80.0 : force_popup ? 150.0 : app->nav.next_turn_m;
+        int fill = (int)(210.0 * dist / BIKE_TURN_POPUP_M);
+        if (fill < 8) {
+            fill = 8;
+        }
+        if (fill > 210) {
+            fill = 210;
+        }
+        lv_obj_set_width(pop_fill, fill);
+        if (zoom) {
+            lv_obj_set_size(popup, 228, 220);
+            lv_obj_set_style_bg_color(popup, lv_color_hex(0x0D131E), 0);
+            lv_obj_set_size(popup_tile, 39, 39);
+            lv_obj_set_style_text_font(lbl_pop_dist, &font_ui_26, 0);
+            lv_obj_clear_flag(zoom_map, LV_OBJ_FLAG_HIDDEN);
+            lv_obj_clear_flag(zoom_badge, LV_OBJ_FLAG_HIDDEN);
+            lv_obj_clear_flag(zoom_scale, LV_OBJ_FLAG_HIDDEN);
+            lv_obj_set_pos(pop_track, 9, 54);
+            bike_map_draw_junction(zoom_map, 218, 150, app, g_heading_up);
+        } else {
+            lv_obj_set_size(popup, 228, 78);
+            lv_obj_set_size(popup_tile, 49, 49);
+            lv_obj_set_style_text_font(lbl_pop_dist, &font_ui_28, 0);
+            lv_obj_add_flag(zoom_map, LV_OBJ_FLAG_HIDDEN);
+            lv_obj_add_flag(zoom_badge, LV_OBJ_FLAG_HIDDEN);
+            lv_obj_add_flag(zoom_scale, LV_OBJ_FLAG_HIDDEN);
+            lv_obj_set_pos(pop_track, 9, 64);
+        }
+    } else {
+        lv_obj_add_flag(popup, LV_OBJ_FLAG_HIDDEN);
+    }
+
+    if (!lv_obj_has_flag(nav_banner, LV_OBJ_FLAG_HIDDEN)) {
+        bike_turn_t turn = app->nav.next_turn;
+        if (shown_turn != turn) {
+            draw_turn_icon(nav_icon, 36, turn);
+            shown_turn = turn;
+        }
+        if (force_banner) {
+            snprintf(buf, sizeof(buf), "250 m");
+        } else {
+            snprintf(buf, sizeof(buf), app->nav.next_turn_m >= 1000.0 ? "%.1f km" : "%.0f m",
+                     app->nav.next_turn_m >= 1000.0 ? app->nav.next_turn_m / 1000.0 : app->nav.next_turn_m);
+        }
+        lv_label_set_text(lbl_nav_dist, buf);
+        const char *street = street_for_turn(app);
+        lv_label_set_text(lbl_nav_street, street ? street : bike_turn_label(turn));
+    }
+
+    int nshow = bike_layout_slot_count(app->ui.layout);
+    if (app->ui.layout == 6 && zoom_active(app) && turn_active(app)) {
+        nshow = 2;
+    }
+    for (int i = 0; i < nshow && i < BIKE_FIELD_SLOTS; i++) {
+        if (lv_obj_has_flag(slot_box[i], LV_OBJ_FLAG_HIDDEN)) {
+            continue;
+        }
         bike_field_format(app->ui.slot[i], app, now, buf, sizeof(buf), unit, sizeof(unit));
         lv_label_set_text(slot_val[i], buf);
         lv_label_set_text(slot_unit[i], unit);
-        lv_obj_align(slot_unit[i], LV_ALIGN_TOP_RIGHT, -8, 4);
-        fit_slot_value(i);
+        if (app->ui.layout == 4 || (app->ui.layout == 6 && (i == 0 || i == 5))) {
+            lv_point_t text_sz;
+            const lv_font_t *font = lv_obj_get_style_text_font(slot_val[i], 0);
+            lv_text_get_size(&text_sz, buf, font, 0, 0, LV_COORD_MAX, LV_TEXT_FLAG_NONE);
+            int avail = lv_obj_get_width(slot_val[i]);
+            if (text_sz.x > avail && font == &font_num_42) {
+                lv_obj_set_style_text_font(slot_val[i], &font_num_34, 0);
+            }
+        }
+    }
+    if (app->ui.layout == 1 || app->ui.layout == BIKE_LAYOUT_MAP_SPEED) {
+        bike_field_format(app->ui.slot[0], app, now, buf, sizeof(buf), unit, sizeof(unit));
+        if (app->ui.layout == 1) {
+            lv_label_set_text(single_val, buf);
+            lv_label_set_text(single_unit, unit);
+            lv_label_set_text(single_cap, bike_field_caption(app->ui.slot[0]));
+        } else {
+            lv_label_set_text(pill_val, buf);
+            if (!zoom_active(app)) {
+                lv_point_t val_sz;
+                lv_text_get_size(&val_sz, buf, &font_num_32, 0, 0, LV_COORD_MAX, LV_TEXT_FLAG_NONE);
+                lv_obj_set_align(pill_unit, LV_ALIGN_TOP_LEFT);
+                lv_obj_set_pos(pill_unit, 52 + val_sz.x + 6, 18);
+            }
+        }
     }
 
-    if (lbl_menu_stats) {
-        char elapsed[16];
-        uint32_t es = bike_ride_elapsed_s(&app->ride, now);
-        snprintf(elapsed, sizeof(elapsed), "%lu:%02lu:%02lu", (unsigned long)(es / 3600),
-                 (unsigned long)((es / 60) % 60), (unsigned long)(es % 60));
-        snprintf(buf, sizeof(buf), "%.1f km/t   %.2f km   %s",
-                 app->ride.speed_kmh > 0.2f ? app->ride.speed_kmh : app->fix.speed_kmh, app->ride.distance_m / 1000.0,
-                 elapsed);
-        lv_label_set_text(lbl_menu_stats, buf);
-    }
-
-    if (app->rec.state == BIKE_REC_RECORDING) {
-        lv_obj_clear_flag(rec_dot, LV_OBJ_FLAG_HIDDEN);
-        lv_label_set_text(lbl_rec_state, "REC");
-    } else if (app->rec.state == BIKE_REC_PAUSED) {
-        lv_obj_add_flag(rec_dot, LV_OBJ_FLAG_HIDDEN);
-        lv_label_set_text(lbl_rec_state, "PAUSE");
-        lv_obj_set_style_text_color(lbl_rec_state, COL_MUTED, 0);
-    } else {
-        lv_obj_add_flag(rec_dot, LV_OBJ_FLAG_HIDDEN);
-        lv_label_set_text(lbl_rec_state, "");
-    }
-
-    refresh_banner(app, banner_icon, &shown_turn, lbl_banner_dist, lbl_banner_street);
-    refresh_banner(app, nav_icon, &shown_nav_turn, lbl_nav_dist, lbl_nav_street);
-
-    if (app->nav.off_route) {
-        lv_label_set_text(lbl_off, "UDEN FOR RUTE");
-    } else {
-        lv_label_set_text(lbl_off, "");
-    }
-    snprintf(buf, sizeof(buf), "%.2f km", app->nav.remaining_m / 1000.0);
-    lv_label_set_text(lbl_remain, buf);
-    snprintf(buf, sizeof(buf), "ETA %lu min", (unsigned long)((app->nav.eta_s + 30) / 60));
-    lv_label_set_text(lbl_eta, buf);
-
-    if (app->screen == BIKE_SCREEN_RIDE && map_needs_redraw(app, g_ride_zoom)) {
-        lv_canvas_set_buffer(map_canvas, map_buf, MAP_RIDE_W, map_ride_h, LV_COLOR_FORMAT_NATIVE);
-        bike_map_draw(map_canvas, MAP_RIDE_W, map_ride_h, app, g_ride_zoom, g_heading_up);
+    if (bike_layout_shows_map(app->ui.layout) && lv_screen_active() == scr_ride && map_needs_redraw(app)) {
+        lv_canvas_set_buffer(map_canvas, map_buf, 240, map_h > 0 ? map_h : 250, LV_COLOR_FORMAT_NATIVE);
+        bike_map_draw(map_canvas, 240, map_h > 0 ? map_h : 250, app, g_ride_zoom, g_heading_up);
         last_map_lat = app->fix.lat_deg;
         last_map_lon = app->fix.lon_deg;
         last_map_course = app->fix.course_deg;
         last_map_zoom = g_ride_zoom;
         last_route_count = app->route.count;
-    } else if (app->screen == BIKE_SCREEN_NAV && map_needs_redraw(app, g_nav_zoom)) {
-        bike_map_draw(nav_canvas, MAP_NAV_W, MAP_NAV_H, app, g_nav_zoom, g_heading_up);
-        last_map_lat = app->fix.lat_deg;
-        last_map_lon = app->fix.lon_deg;
-        last_map_course = app->fix.course_deg;
-        last_map_zoom = g_nav_zoom;
-        last_route_count = app->route.count;
+        last_map_ms = now;
+        float mpp = bike_map_mpp();
+        int metres = 300;
+        int px = (int)(metres / (mpp > 0.05f ? mpp : 1.0f));
+        if (px < 24) {
+            metres = 100;
+            px = (int)(metres / mpp);
+        }
+        if (px > 70) {
+            px = 70;
+        }
+        if (px < 24) {
+            px = 24;
+        }
+        snprintf(buf, sizeof(buf), "%d m", metres);
+        lv_label_set_text(scale_lbl, buf);
+        lv_obj_set_width(scale_bar, px);
     }
 
-    snprintf(buf, sizeof(buf), "%u bpm", app->sensors.heart_rate);
-    lv_label_set_text(lbl_sens_hr, buf);
-    snprintf(buf, sizeof(buf), "%u rpm", app->sensors.cadence_rpm);
-    lv_label_set_text(lbl_sens_cad, buf);
-    snprintf(buf, sizeof(buf), "%u W", app->sensors.power_w);
-    lv_label_set_text(lbl_sens_pwr, buf);
-    lv_label_set_text(lbl_sens_state, app->sensors.scanning ? "Scanner..." : "Scan for at parre");
-
-    snprintf(buf, sizeof(buf), "%u%%", app->power.backlight);
-    lv_label_set_text(lbl_set_light, buf);
-    snprintf(buf, sizeof(buf), "%u%%", app->power.dim_backlight);
-    lv_label_set_text(lbl_set_dim, buf);
-    lv_label_set_text(lbl_set_pause, app->ble.settings.autopause ? "Til" : "Fra");
-    lv_label_set_text(lbl_set_ble, app->ble.link_awake ? "Aktiv" : "Slukket");
-    snprintf(buf, sizeof(buf), "%d%%", (int)app->battery_pct);
-    lv_label_set_text(lbl_set_batt, buf);
-    lv_label_set_text(lbl_set_map, g_heading_up ? "KURS" : "NORD");
-    if (lbl_set_layout) {
-        snprintf(buf, sizeof(buf), "%u", app->ui.layout);
-        lv_label_set_text(lbl_set_layout, buf);
+    if (menu_open) {
+        bool recording = app->rec.state == BIKE_REC_RECORDING;
+        lv_label_set_text(menu_vals[0], recording ? "Optager" : "");
+        lv_obj_set_style_text_color(menu_vals[0], lv_color_hex(0xFF4D5E), 0);
+        if (menu_rec_dot) {
+            if (recording) {
+                lv_obj_clear_flag(menu_rec_dot, LV_OBJ_FLAG_HIDDEN);
+            } else {
+                lv_obj_add_flag(menu_rec_dot, LV_OBJ_FLAG_HIDDEN);
+            }
+        }
+        lv_label_set_text(menu_vals[1], layout_name(app->ui.layout));
+        lv_label_set_text(menu_vals[2], g_heading_up ? "Kurs op" : "Nord op");
+        lv_label_set_text(menu_vals[3], "3 forbundet");
+        lv_label_set_text(menu_vals[4], "");
+        lv_label_set_text(menu_vals[5], "Auto");
+        lv_label_set_text(menu_vals[6], "");
+    }
+    if (picker_open && picker_slot >= 0) {
+        for (int i = 0; i < BIKE_FIELD_COUNT; i++) {
+            bool sel = app->ui.slot[picker_slot] == i;
+            lv_obj_set_style_border_color(picker_rows[i], lv_color_hex(sel ? 0x4C7DFF : BIKE_HEX_BORDER), 0);
+            lv_obj_set_style_bg_color(picker_rows[i], lv_color_hex(sel ? 0x1B2540 : BIKE_HEX_CARD), 0);
+            if (picker_checks[i]) {
+                if (sel) {
+                    lv_obj_clear_flag(picker_checks[i], LV_OBJ_FLAG_HIDDEN);
+                } else {
+                    lv_obj_add_flag(picker_checks[i], LV_OBJ_FLAG_HIDDEN);
+                }
+            }
+        }
+    }
+    if (tur_open) {
+        uint32_t es = bike_ride_elapsed_s(&app->ride, now);
+        snprintf(buf, sizeof(buf), "%lu:%02lu:%02lu", (unsigned long)(es / 3600), (unsigned long)((es / 60) % 60),
+                 (unsigned long)(es % 60));
+        lv_label_set_text(lbl_tur_time, buf);
+        if (tur_rec_dot) {
+            if (app->rec.state == BIKE_REC_RECORDING) {
+                lv_obj_clear_flag(tur_rec_dot, LV_OBJ_FLAG_HIDDEN);
+                lv_obj_align_to(tur_rec_dot, lbl_tur_time, LV_ALIGN_OUT_LEFT_MID, -6, 0);
+            } else {
+                lv_obj_add_flag(tur_rec_dot, LV_OBJ_FLAG_HIDDEN);
+            }
+        }
+    }
+    if (sens_open) {
+        snprintf(buf, sizeof(buf), "Puls  %u bpm", app->sensors.heart_rate);
+        lv_label_set_text(lbl_sens_hr, buf);
+        snprintf(buf, sizeof(buf), "Kadence  %u rpm", app->sensors.cadence_rpm);
+        lv_label_set_text(lbl_sens_cad, buf);
+        snprintf(buf, sizeof(buf), "Effekt  %u W", app->sensors.power_w);
+        lv_label_set_text(lbl_sens_pwr, buf);
     }
 #ifdef BIKE_SIM_DEMO
     if (demo_lbl) {
         lv_label_set_text(demo_lbl, bike_sim_demo_playing() ? "STOP" : "DEMO");
+        if (!demo_visible || popup_on || !lv_obj_has_flag(nav_banner, LV_OBJ_FLAG_HIDDEN)) {
+            lv_obj_add_flag(demo_btn, LV_OBJ_FLAG_HIDDEN);
+        } else {
+            lv_obj_clear_flag(demo_btn, LV_OBJ_FLAG_HIDDEN);
+            lv_obj_align(demo_btn, LV_ALIGN_BOTTOM_RIGHT, -8, app->ui.layout == BIKE_LAYOUT_MAP ? -68 : -8);
+        }
     }
 #endif
+}
+
+void bike_ui_show_scene(const char *scene)
+{
+    if (g_app == NULL || scene == NULL) {
+        return;
+    }
+    force_popup = false;
+    force_zoom = false;
+    force_banner = false;
+    g_app->ui.spare = 0;
+    close_overlays();
+    if (strcmp(scene, "kort") == 0 || strcmp(scene, "ride") == 0) {
+        g_app->ui.layout = BIKE_LAYOUT_MAP;
+        g_app->ui.slot[0] = BIKE_FIELD_SPEED;
+        g_app->ui.slot[1] = BIKE_FIELD_DISTANCE;
+    } else if (strcmp(scene, "nav") == 0) {
+        g_app->ui.layout = BIKE_LAYOUT_MAP;
+        g_app->ui.slot[0] = BIKE_FIELD_SPEED;
+        g_app->ui.slot[1] = BIKE_FIELD_DISTANCE;
+        force_banner = true;
+    } else if (strcmp(scene, "data6") == 0 || strcmp(scene, "settings") == 0) {
+        g_app->ui.layout = 6;
+    } else if (strcmp(scene, "data4") == 0) {
+        g_app->ui.layout = 4;
+        g_app->ui.slot[0] = BIKE_FIELD_SPEED;
+        g_app->ui.slot[1] = BIKE_FIELD_HR;
+        g_app->ui.slot[2] = BIKE_FIELD_DISTANCE;
+        g_app->ui.slot[3] = BIKE_FIELD_TIME;
+    } else if (strcmp(scene, "data2") == 0) {
+        g_app->ui.layout = 2;
+        g_app->ui.slot[0] = BIKE_FIELD_SPEED;
+        g_app->ui.slot[1] = BIKE_FIELD_DISTANCE;
+    } else if (strcmp(scene, "data1") == 0) {
+        g_app->ui.layout = 1;
+    } else if (strcmp(scene, "kortfart") == 0) {
+        g_app->ui.layout = BIKE_LAYOUT_MAP_SPEED;
+    } else if (strcmp(scene, "picker") == 0 || strcmp(scene, "fields") == 0) {
+        g_app->ui.layout = 6;
+        g_app->ui.slot[1] = BIKE_FIELD_HR;
+        apply_theme();
+        open_picker(1);
+        return;
+    } else if (strcmp(scene, "menu") == 0) {
+        g_app->ui.layout = 6;
+        if (g_app->rec.state != BIKE_REC_RECORDING) {
+            bike_app_toggle_record(g_app);
+        }
+        apply_theme();
+        open_menu();
+        return;
+    } else if (strcmp(scene, "tur") == 0) {
+        g_app->ui.layout = 6;
+        if (g_app->rec.state != BIKE_REC_RECORDING) {
+            bike_app_toggle_record(g_app);
+        }
+        apply_theme();
+        show_ride();
+        open_tur();
+        return;
+    } else if (strcmp(scene, "popup") == 0) {
+        g_app->ui.layout = BIKE_LAYOUT_MAP_SPEED;
+        force_popup = true;
+    } else if (strcmp(scene, "popupfart") == 0) {
+        g_app->ui.layout = 1;
+        force_popup = true;
+    } else if (strcmp(scene, "zoom") == 0) {
+        g_app->ui.layout = BIKE_LAYOUT_MAP_SPEED;
+        force_zoom = true;
+    } else if (strcmp(scene, "zoomdata") == 0) {
+        g_app->ui.layout = 6;
+        force_zoom = true;
+    } else if (strcmp(scene, "zoomfart") == 0) {
+        g_app->ui.layout = 1;
+        force_zoom = true;
+    } else if (strcmp(scene, "sparekort") == 0) {
+        g_app->ui.layout = BIKE_LAYOUT_MAP;
+        g_app->ui.slot[0] = BIKE_FIELD_SPEED;
+        g_app->ui.slot[1] = BIKE_FIELD_DISTANCE;
+        g_app->ui.spare = 1;
+    } else if (strcmp(scene, "sparedata") == 0) {
+        g_app->ui.layout = 6;
+        g_app->ui.spare = 1;
+    } else if (strcmp(scene, "sparespec") == 0 || strcmp(scene, "sensors") == 0) {
+        apply_theme();
+        if (strcmp(scene, "sensors") == 0) {
+            sens_open = true;
+            lv_screen_load(scr_sens);
+        } else {
+            spec_open = true;
+            lv_screen_load(scr_spec);
+        }
+        lv_obj_move_foreground(status);
+        return;
+    }
+    apply_theme();
+    show_ride();
+}
+
+void bike_ui_set_demo_visible(bool visible)
+{
+    demo_visible = visible;
+}
+
+bool bike_ui_spare(void)
+{
+    return g_app && g_app->ui.spare;
+}
+
+uint32_t bike_ui_refresh_ms(void)
+{
+    return bike_ui_spare() ? 1000 : 16;
 }

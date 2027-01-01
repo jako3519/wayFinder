@@ -15,6 +15,7 @@ test -f "$EXE"
 rm -rf "$OUT"
 mkdir -p "$OUT/data" "$OUT/rides"
 cp "$EXE" "$OUT/bike_sim.exe"
+cp "$ROOT/packaging/windows/bike_sim.exe.manifest" "$OUT/bike_sim.exe.manifest"
 cp "$ROOT/packaging/windows/start-simulator.bat" "$OUT/start-simulator.bat"
 cp "$ROOT/data/aarhus.gpx" "$OUT/data/aarhus.gpx"
 cp "$ROOT/data/roads.txt" "$OUT/data/roads.txt"
@@ -62,6 +63,7 @@ fi
   ./bike_sim.exe --headless --gpx data/aarhus.gpx --speed 12 --tiles tiles --rides rides --frames 40
 )
 test -f "$OUT/bike_sim.exe"
+test -f "$OUT/bike_sim.exe.manifest"
 test -f "$OUT/SDL2.dll"
 test -f "$OUT/SDL3.dll"
 test -f "$OUT/start-simulator.bat"

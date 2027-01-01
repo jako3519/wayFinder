@@ -17,7 +17,9 @@
 #include "esp_lcd_panel_ops.h"
 #include "esp_lcd_panel_vendor.h"
 #include "esp_log.h"
+#include "esp_pm.h"
 #include "esp_timer.h"
+#include "esp_wifi.h"
 #include "nvs.h"
 #include "esp_vfs_fat.h"
 #include "freertos/FreeRTOS.h"
@@ -333,6 +335,52 @@ void bike_board_set_backlight(uint8_t percent)
     uint32_t duty = (8191u * percent) / 100u;
     ledc_set_duty(LEDC_LOW_SPEED_MODE, LEDC_CHANNEL_0, duty);
     ledc_update_duty(LEDC_LOW_SPEED_MODE, LEDC_CHANNEL_0);
+}
+
+static bool g_power_save;
+
+static void gnss_write_sentence(const char *body)
+{
+    char line[48];
+    uint8_t cs = 0;
+    for (const char *p = body; *p; p++) {
+        cs ^= (uint8_t)*p;
+    }
+    int n = snprintf(line, sizeof(line), "$%s*%02X\r\n", body, cs);
+    if (n > 0) {
+        uart_write_bytes(GNSS_UART, line, n);
+    }
+}
+
+void bike_board_set_power_save(bool enable)
+{
+    if (g_power_save == enable) {
+        return;
+    }
+    g_power_save = enable;
+
+    esp_pm_config_t pm = {
+        .max_freq_mhz = enable ? 80 : 240,
+        .min_freq_mhz = enable ? 80 : 160,
+        .light_sleep_enable = false,
+    };
+    esp_err_t pm_err = esp_pm_configure(&pm);
+    if (pm_err != ESP_OK) {
+        ESP_LOGW(TAG, "esp_pm_configure failed: %s", esp_err_to_name(pm_err));
+    }
+
+    /* CASIC: 1 Hz in spare mode, 5 Hz otherwise. */
+    gnss_write_sentence(enable ? "PCAS02,1000" : "PCAS02,200");
+    ble_nimble_set_power_save(enable);
+
+    if (enable) {
+        esp_wifi_stop();
+    }
+}
+
+bool bike_board_power_save(void)
+{
+    return g_power_save;
 }
 
 void bike_board_sensors_poll(bike_sensor_sample_t *out)

@@ -313,6 +313,26 @@ void bike_app_tick(bike_app_t *app)
     bike_ble_session_tick(&app->ble, now);
     bike_board_link_set_awake(app->ble.link_awake);
 
+    bike_board_set_power_save(app->ui.spare != 0);
+    if (app->ui.spare) {
+        app->power.backlight = 30;
+        app->power.dim_backlight = 30;
+        if (app->ui.spare_auto_off) {
+            app->power.dim_after_ms = 8000;
+            app->power.sleep_after_ms = 20000;
+        } else {
+            app->power.dim_after_ms = 600000;
+            app->power.sleep_after_ms = 600000;
+        }
+    } else {
+        if (app->power.backlight < 40) {
+            app->power.backlight = 85;
+        }
+        app->power.dim_backlight = 25;
+        app->power.dim_after_ms = 20000;
+        app->power.sleep_after_ms = 120000;
+    }
+
     bike_power_tick(&app->power, now);
     bike_board_set_backlight(bike_power_backlight(&app->power));
 

@@ -236,7 +236,7 @@ private fun SettingsTab(
     ) {
         Text("Datafelter på cykelcomputeren")
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            listOf(2, 4, 6).forEach { n ->
+            listOf(1, 2, 4, 6).forEach { n ->
                 Button(onClick = { layout = n }) { Text(if (layout == n) "[$n]" else "$n") }
             }
         }

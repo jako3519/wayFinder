@@ -29,11 +29,36 @@ typedef enum {
     BIKE_FIELD_COUNT
 } bike_field_id_t;
 
+/* layout: 0 = Kort, 10 = Kort + fart, or 1/2/4/6 data fields. */
+#define BIKE_LAYOUT_MAP 0
+#define BIKE_LAYOUT_MAP_SPEED 10
+
 typedef struct {
-    uint8_t layout; /* 2, 4 or 6 visible slots */
+    uint8_t layout;
     uint8_t slot[BIKE_FIELD_SLOTS];
     uint8_t heading_up;
+    uint8_t spare;
+    uint8_t spare_auto_off;
 } bike_ui_config_t;
+
+static inline int bike_layout_slot_count(uint8_t layout)
+{
+    if (layout == BIKE_LAYOUT_MAP) {
+        return 2;
+    }
+    if (layout == BIKE_LAYOUT_MAP_SPEED) {
+        return 1;
+    }
+    if (layout == 1 || layout == 2 || layout == 4 || layout == 6) {
+        return layout;
+    }
+    return 6;
+}
+
+static inline bool bike_layout_shows_map(uint8_t layout)
+{
+    return layout == BIKE_LAYOUT_MAP || layout == BIKE_LAYOUT_MAP_SPEED;
+}
 
 void bike_ui_config_defaults(bike_ui_config_t *cfg);
 bool bike_ui_config_valid(const bike_ui_config_t *cfg);

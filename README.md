@@ -10,7 +10,7 @@ Skærmbilleder fra simulatoren:
 
 ## Hvad der virker
 
-- Simulator 240×320 med mus som touch, piletaster eller A/D til skærmskift, og GPX-afspilning. Vinduet åbner som standard i 3× (720×960) og kan sættes med `--scale N`. På Windows kan den hentes som zip og startes med `start-simulator.bat`.
+- Simulator 240×320 med mus som touch, piletaster eller A/D til skærmskift, og GPX-afspilning. UI’et er altid 240×320 logiske pixels, samme som boardet. `--real-size` skalerer vinduet, så skærmen måler cirka 43,2 × 57,6 mm på den aktuelle skærm. `--scale N` overstyrer størrelsen. Uden de flag åbner vinduet i 2×, eller mindre hvis skærmen ikke er høj nok. På Windows kan simulatoren hentes som zip og startes med `start-simulator.bat`, som bruger `--real-size`.
 - Offlinekort fra `data/aarhus.vmap`, en kompakt vektorfil med veje, vand og parker. Enheden tegner kortet selv, så linjerne forbliver skarpe når kortet drejer med kørselsretningen. Gadenavne tegnes opret. Indstillinger skifter mellem kurs-op og nord-op. Rasterfliser bruges kun hvis vektorfilen mangler. Filen er 326 KB for Aarhus. Simulatoren tegner et kortbillede på cirka 1,7 ms. På ESP32-S3 med 8 MB PSRAM er skønnet 20–30 billeder i sekundet, fordi stregerne tegnes med flydende tal og kortfilen ligger i PSRAM.
 - Turn-by-turn: næste sving, afstand til sving, gadenavn når `roads.txt` ligger klar, resterende distance, ETA og “uden for rute” ved mere end 45 m.
 - Optagelse til GPX med start, pause, stop og lap. Filen kan uploades til Garmin Connect eller Strava.
@@ -44,7 +44,7 @@ cd wayFinder
 2. Pak zip-filen ud.
 3. Dobbeltklik på `start-simulator.bat`.
 
-Mappen indeholder `bike_sim.exe`, `SDL2.dll`, `SDL3.dll`, `tiles`, `data/aarhus.gpx`, `data/roads.txt` og `data/aarhus.vmap`. Hvis `bike_sim.exe` stadig har brug for den, ligger `libwinpthread-1.dll` ved siden af. `start-simulator.bat` åbner vinduet i 3× og afspiller Aarhus-ruten. Den lille `DEMO`/`STOP`-knap i statuslinjen kan stoppe eller genstarte turen. Samme zip ligger som artifact `wayfinder-simulator-windows` på pull requests, indtil den faste release findes på `main`.
+Mappen indeholder `bike_sim.exe`, `SDL2.dll`, `SDL3.dll`, `tiles`, `data/aarhus.gpx`, `data/roads.txt` og `data/aarhus.vmap`. Hvis `bike_sim.exe` stadig har brug for den, ligger `libwinpthread-1.dll` ved siden af. `start-simulator.bat` åbner skærmen i fysisk størrelse, cirka 43 × 58 mm, og afspiller Aarhus-ruten. Den lille `DEMO`/`STOP`-knap i statuslinjen kan stoppe eller genstarte turen. Samme zip ligger som artifact `wayfinder-simulator-windows` på pull requests, indtil den faste release findes på `main`.
 
 ### WSL
 
@@ -65,7 +65,7 @@ cmake --build build
 ./build/bike_sim.exe --gpx data/aarhus.gpx --speed 8 --tiles tiles --rides rides
 ```
 
-Et vindue på 720×960 åbner (240×320 tegnet i 3×). GPX-filen afspilles, så positionen kører rundt i Aarhus, og distance og tid tæller med. Stryg eller brug venstre/højre for at skifte mellem Tur, Navigation, Sensorer og Indstillinger. Stryg op på turskærmen for REC, PAUSE og LAP. Hold et datafelt nede for at skifte det, eller brug **Datafelter** under Indstillinger. I simulatoren virker også tasterne R, P og L. Kortdata © OpenStreetMap, ODbL står på indstillingsskærmen.
+Et vindue åbner med den 240×320 store skærm. GPX-filen afspilles, så positionen kører rundt i Aarhus, og distance og tid tæller med. Stryg eller brug venstre/højre for at skifte mellem Tur, Navigation, Sensorer og Indstillinger. Stryg op på turskærmen for REC, PAUSE og LAP. Hold et datafelt nede for at skifte det, eller brug **Datafelter** under Indstillinger. I simulatoren virker også tasterne R, P og L. Kortdata © OpenStreetMap, ODbL står på indstillingsskærmen.
 
 Find PC’ens IP i Git Bash eller PowerShell:
 

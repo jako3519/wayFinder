@@ -249,13 +249,20 @@ static void test_fields(void)
     bike_ui_config_t cfg, back;
     bike_ui_config_defaults(&cfg);
     CHECK(bike_ui_config_valid(&cfg));
-    CHECK(cfg.layout == 6);
+    CHECK(cfg.layout == BIKE_LAYOUT_MAP);
     CHECK(cfg.slot[0] == BIKE_FIELD_SPEED);
+    CHECK(cfg.slot[1] == BIKE_FIELD_HR);
     uint8_t packed[BIKE_UI_CONFIG_BYTES];
     CHECK(bike_ui_config_pack(&cfg, packed, sizeof(packed)) == BIKE_UI_CONFIG_BYTES);
     CHECK(bike_ui_config_unpack(&back, packed, sizeof(packed)));
-    CHECK(back.layout == 6);
+    CHECK(back.layout == BIKE_LAYOUT_MAP);
     CHECK(back.slot[5] == BIKE_FIELD_TIME);
+    cfg.layout = 1;
+    cfg.spare = 1;
+    CHECK(bike_ui_config_pack(&cfg, packed, sizeof(packed)) == BIKE_UI_CONFIG_BYTES);
+    CHECK(bike_ui_config_unpack(&back, packed, sizeof(packed)));
+    CHECK(back.layout == 1);
+    CHECK(back.spare == 1);
     packed[3] = 3;
     CHECK(!bike_ui_config_unpack(&back, packed, sizeof(packed)));
 }

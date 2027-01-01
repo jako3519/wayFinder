@@ -80,15 +80,26 @@ add_executable(bike_sim
     sim/board_sim.c
     components/bike_ui/src/bike_ui.c
     components/bike_ui/src/bike_map.c
+    components/bike_ui/src/bike_theme.c
+    components/bike_ui/fonts/font_ui_9.c
+    components/bike_ui/fonts/font_ui_11.c
     components/bike_ui/fonts/font_ui_12.c
+    components/bike_ui/fonts/font_ui_13.c
     components/bike_ui/fonts/font_ui_14.c
     components/bike_ui/fonts/font_ui_16.c
+    components/bike_ui/fonts/font_ui_17.c
     components/bike_ui/fonts/font_ui_18.c
     components/bike_ui/fonts/font_ui_22.c
+    components/bike_ui/fonts/font_ui_26.c
+    components/bike_ui/fonts/font_ui_28.c
     components/bike_ui/fonts/font_num_28.c
+    components/bike_ui/fonts/font_num_32.c
+    components/bike_ui/fonts/font_num_34.c
     components/bike_ui/fonts/font_num_42.c
     components/bike_ui/fonts/font_num_56.c
     components/bike_ui/fonts/font_num_64.c
+    components/bike_ui/fonts/font_num_84.c
+    components/bike_ui/fonts/font_num_108.c
 )
 target_include_directories(bike_sim PRIVATE
     components/bike_core/include
@@ -99,7 +110,14 @@ target_include_directories(bike_sim PRIVATE
 )
 target_link_libraries(bike_sim PRIVATE bike_core lvgl SDL2::SDL2)
 if(WIN32)
-    target_link_libraries(bike_sim PRIVATE ws2_32)
+    target_link_libraries(bike_sim PRIVATE ws2_32 user32)
+    add_custom_command(TARGET bike_sim POST_BUILD
+        COMMAND ${CMAKE_COMMAND} -E copy_if_different
+            ${CMAKE_CURRENT_SOURCE_DIR}/packaging/windows/bike_sim.exe.manifest
+            $<TARGET_FILE_DIR:bike_sim>/bike_sim.exe.manifest)
+endif()
+if(UNIX)
+    target_link_libraries(bike_sim PRIVATE ${CMAKE_DL_LIBS})
 endif()
 if(MINGW)
     # Keep the Windows drop free of libgcc and libstdc++ DLLs.
