@@ -31,11 +31,9 @@ PC’en i denne opgave har ikke en Bluetooth-peripheral, som telefonen kan finde
 ## 1. Hent repoet
 
 ```bash
-git clone https://origin.cursor.com/git/jakob-lund/vejviser.git
-cd vejviser
+git clone https://github.com/jako3519/wayFinder.git
+cd wayFinder
 ```
-
-Repoet er privat og hedder stadig `vejviser`, fordi det allerede var udgivet under det navn. Hvis `git clone` spørger om login, så brug den Origin-adgang, der allerede er sat op på maskinen.
 
 ## 2. Start simulatoren
 
