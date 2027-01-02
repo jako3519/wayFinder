@@ -2,6 +2,7 @@
 
 #include "bike_board.h"
 #include "bike_fields.h"
+#include "bike_i18n.h"
 #include "bike_roads.h"
 #include "power_model.h"
 
@@ -125,6 +126,7 @@ void bike_app_init(bike_app_t *app)
             bike_ui_config_unpack(&app->ui, cfg_buf, cfg_got);
         }
         app->ui.heading_up = app->ui.heading_up ? 1 : 0;
+        bike_i18n_set(app->ui.language);
     }
 
     if (bike_board_load_route(&app->route)) {
@@ -316,6 +318,15 @@ void bike_app_tick(bike_app_t *app)
         if (ble_bl > 0) {
             last_ble_backlight = ble_bl;
         }
+    }
+    if (app->ble.settings.language_set) {
+        app->ui.language = app->ble.settings.language ? BIKE_LANG_EN : BIKE_LANG_DA;
+        bike_i18n_set(app->ui.language);
+        uint8_t packed[BIKE_UI_CONFIG_BYTES];
+        if (bike_ui_config_pack(&app->ui, packed, sizeof(packed)) == BIKE_UI_CONFIG_BYTES) {
+            bike_board_config_save(packed, BIKE_UI_CONFIG_BYTES);
+        }
+        app->ble.settings.language_set = 0;
     }
     if (app->ble.request_fields) {
         bike_ui_config_t next = app->ui;

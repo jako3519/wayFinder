@@ -51,6 +51,7 @@ typedef struct {
     uint8_t gps_save;
     uint8_t fields_1hz;
     uint8_t wifi_off;
+    uint8_t language; /* 0 Danish, 1 English */
 } bike_ui_config_t;
 
 #define BIKE_ROAD_NAMES_ALL 0

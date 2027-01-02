@@ -77,6 +77,7 @@ typedef enum {
 typedef enum {
     BIKE_SET_BACKLIGHT = 1,
     BIKE_SET_AUTOPAUSE = 2,
+    BIKE_SET_LANGUAGE = 3,
 } bike_setting_key_t;
 
 typedef struct {

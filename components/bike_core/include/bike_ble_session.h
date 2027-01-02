@@ -18,6 +18,8 @@ extern "C" {
 typedef struct {
     uint8_t backlight;
     uint8_t autopause;
+    uint8_t language;
+    uint8_t language_set;
 } bike_settings_t;
 
 typedef struct {

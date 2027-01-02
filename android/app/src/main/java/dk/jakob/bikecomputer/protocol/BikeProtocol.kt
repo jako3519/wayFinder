@@ -35,6 +35,7 @@ object BikeProtocol {
     const val CTRL_SYNC_RIDE = 8
     const val CTRL_PAUSE_RIDE = 9
     const val CTRL_LAP = 10
+    const val SET_LANGUAGE = 3
 
     const val FMT_GPX = 0
 

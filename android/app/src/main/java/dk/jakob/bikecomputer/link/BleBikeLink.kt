@@ -13,6 +13,7 @@ import android.bluetooth.le.ScanCallback
 import android.bluetooth.le.ScanResult
 import android.content.Context
 import android.os.Build
+import dk.jakob.bikecomputer.R
 import dk.jakob.bikecomputer.protocol.BikeProtocol
 import java.util.UUID
 
@@ -37,25 +38,25 @@ class BleBikeLink(
             } == true
             if (name.contains("Wayfinder", ignoreCase = true) || hasService) {
                 adapter?.bluetoothLeScanner?.stopScan(this)
-                listener.onState(false, "Fandt ${name.ifBlank { result.device.address }}, forbinder...")
+                listener.onState(false, context.getString(R.string.ble_found, name.ifBlank { result.device.address }))
                 gatt = result.device.connectGatt(context, false, gattCallback)
             }
         }
 
         override fun onScanFailed(errorCode: Int) {
-            listener.onState(false, "BLE scan fejlede: $errorCode")
+            listener.onState(false, context.getString(R.string.ble_scan_failed, errorCode))
         }
     }
 
     private val gattCallback = object : BluetoothGattCallback() {
         override fun onConnectionStateChange(g: BluetoothGatt, status: Int, newState: Int) {
             if (newState == BluetoothProfile.STATE_CONNECTED) {
-                listener.onState(false, "BLE forbundet, finder tjenester")
+                listener.onState(false, context.getString(R.string.ble_discovering))
                 g.requestMtu(185)
                 g.discoverServices()
             } else if (newState == BluetoothProfile.STATE_DISCONNECTED) {
                 connected = false
-                listener.onState(false, "BLE afbrudt")
+                listener.onState(false, context.getString(R.string.ble_closed))
             }
         }
 
@@ -66,7 +67,7 @@ class BleBikeLink(
         override fun onServicesDiscovered(g: BluetoothGatt, status: Int) {
             val svc = g.getService(UUID.fromString(BikeProtocol.SERVICE))
             if (svc == null) {
-                listener.onState(false, "Wayfinder-tjenesten blev ikke fundet")
+                listener.onState(false, context.getString(R.string.ble_no_service))
                 return
             }
             writeChar = svc.getCharacteristic(UUID.fromString(BikeProtocol.ROUTE_DATA))
@@ -74,7 +75,10 @@ class BleBikeLink(
             enableNotify(g, svc.getCharacteristic(UUID.fromString(BikeProtocol.ROUTE_STAT)))
             enableNotify(g, svc.getCharacteristic(UUID.fromString(BikeProtocol.RIDE)))
             connected = writeChar != null
-            listener.onState(connected, if (connected) "BLE klar" else "Mangler skrive-karakteristik")
+            listener.onState(
+                connected,
+                context.getString(if (connected) R.string.ble_ready else R.string.ble_no_write),
+            )
         }
 
         @Deprecated("Deprecated in Java")
@@ -102,10 +106,10 @@ class BleBikeLink(
     override fun connect() {
         val scanner = adapter?.bluetoothLeScanner
         if (scanner == null) {
-            listener.onState(false, "Bluetooth er slået fra")
+            listener.onState(false, context.getString(R.string.ble_off))
             return
         }
-        listener.onState(false, "Scanner efter Wayfinder...")
+        listener.onState(false, context.getString(R.string.ble_scanning))
         scanner.startScan(scanCallback)
     }
 

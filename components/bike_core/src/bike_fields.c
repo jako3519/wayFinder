@@ -1,6 +1,7 @@
 #include "bike_fields.h"
 
 #include "bike_app.h"
+#include "bike_i18n.h"
 #include "bike_ride.h"
 #include "power_model.h"
 
@@ -18,6 +19,7 @@ void bike_ui_config_defaults(bike_ui_config_t *cfg)
     memcpy(cfg->slot, k_default_slots, sizeof(k_default_slots));
     cfg->heading_up = 1;
     cfg->road_names = BIKE_ROAD_NAMES_FEW;
+    cfg->language = BIKE_LANG_DA;
     bike_power_apply_preset(cfg, BIKE_POWER_NORMAL);
 }
 
@@ -50,6 +52,9 @@ bool bike_ui_config_valid(const bike_ui_config_t *cfg)
     if (cfg->auto_dim_s != 8 && cfg->auto_dim_s != 15 && cfg->auto_dim_s != 30) {
         return false;
     }
+    if (cfg->language > BIKE_LANG_EN) {
+        return false;
+    }
     return true;
 }
 
@@ -67,29 +72,29 @@ const char *bike_field_caption(uint8_t id)
 {
     switch (id) {
     case BIKE_FIELD_SPEED:
-        return "FART";
+        return bike_tr(STR_CAP_SPEED);
     case BIKE_FIELD_HR:
-        return "PULS";
+        return bike_tr(STR_CAP_HR);
     case BIKE_FIELD_POWER:
-        return "EFFEKT";
+        return bike_tr(STR_CAP_POWER);
     case BIKE_FIELD_CADENCE:
-        return "KADENCE";
+        return bike_tr(STR_CAP_CADENCE);
     case BIKE_FIELD_DISTANCE:
-        return "DISTANCE";
+        return bike_tr(STR_CAP_DISTANCE);
     case BIKE_FIELD_TIME:
-        return "TID";
+        return bike_tr(STR_CAP_TIME);
     case BIKE_FIELD_AVG_SPEED:
-        return "SNIT";
+        return bike_tr(STR_CAP_AVG);
     case BIKE_FIELD_ELEV:
-        return "HØJDE";
+        return bike_tr(STR_CAP_ELEV);
     case BIKE_FIELD_CLOCK:
-        return "UR";
+        return bike_tr(STR_CAP_CLOCK);
     case BIKE_FIELD_LAP_TIME:
-        return "LAP";
+        return bike_tr(STR_CAP_LAP);
     case BIKE_FIELD_TURN_DIST:
-        return "SVING";
+        return bike_tr(STR_CAP_TURN);
     case BIKE_FIELD_REMAINING:
-        return "REST";
+        return bike_tr(STR_CAP_REMAIN);
     default:
         return "";
     }
@@ -121,7 +126,7 @@ void bike_field_format(uint8_t id, const bike_app_t *app, uint32_t now_ms, char 
             spd = app->fix.speed_kmh;
         }
         snprintf(value, value_n, "%.1f", spd);
-        snprintf(unit, unit_n, "km/t");
+        snprintf(unit, unit_n, "%s", bike_tr(STR_UNIT_KMH));
         break;
     }
     case BIKE_FIELD_HR:
@@ -130,7 +135,7 @@ void bike_field_format(uint8_t id, const bike_app_t *app, uint32_t now_ms, char 
         } else {
             snprintf(value, value_n, "--");
         }
-        snprintf(unit, unit_n, "bpm");
+        snprintf(unit, unit_n, "%s", bike_tr(STR_UNIT_BPM));
         break;
     case BIKE_FIELD_POWER:
         if (app->sensors.power_present) {
@@ -138,7 +143,7 @@ void bike_field_format(uint8_t id, const bike_app_t *app, uint32_t now_ms, char 
         } else {
             snprintf(value, value_n, "--");
         }
-        snprintf(unit, unit_n, "W");
+        snprintf(unit, unit_n, "%s", bike_tr(STR_UNIT_W));
         break;
     case BIKE_FIELD_CADENCE:
         if (app->sensors.csc_present) {
@@ -146,11 +151,11 @@ void bike_field_format(uint8_t id, const bike_app_t *app, uint32_t now_ms, char 
         } else {
             snprintf(value, value_n, "--");
         }
-        snprintf(unit, unit_n, "rpm");
+        snprintf(unit, unit_n, "%s", bike_tr(STR_UNIT_RPM));
         break;
     case BIKE_FIELD_DISTANCE:
         snprintf(value, value_n, "%.2f", app->ride.distance_m / 1000.0);
-        snprintf(unit, unit_n, "km");
+        snprintf(unit, unit_n, "%s", bike_tr(STR_UNIT_KM));
         break;
     case BIKE_FIELD_TIME:
         fmt_hms(value, value_n, bike_ride_elapsed_s(&app->ride, now_ms));
@@ -158,12 +163,12 @@ void bike_field_format(uint8_t id, const bike_app_t *app, uint32_t now_ms, char 
     case BIKE_FIELD_AVG_SPEED: {
         float avg = bike_ride_avg_kmh(&app->ride, now_ms);
         snprintf(value, value_n, "%.1f", avg);
-        snprintf(unit, unit_n, "km/t");
+        snprintf(unit, unit_n, "%s", bike_tr(STR_UNIT_KMH));
         break;
     }
     case BIKE_FIELD_ELEV:
         snprintf(value, value_n, "%.0f", app->ride.elev_gain_m);
-        snprintf(unit, unit_n, "m");
+        snprintf(unit, unit_n, "%s", bike_tr(STR_UNIT_M));
         break;
     case BIKE_FIELD_CLOCK:
         snprintf(value, value_n, "%02d:%02d", app->clock_h, app->clock_m);
@@ -176,15 +181,15 @@ void bike_field_format(uint8_t id, const bike_app_t *app, uint32_t now_ms, char 
             snprintf(value, value_n, "--");
         } else if (app->nav.next_turn_m >= 1000.0) {
             snprintf(value, value_n, "%.1f", app->nav.next_turn_m / 1000.0);
-            snprintf(unit, unit_n, "km");
+            snprintf(unit, unit_n, "%s", bike_tr(STR_UNIT_KM));
         } else {
             snprintf(value, value_n, "%.0f", app->nav.next_turn_m);
-            snprintf(unit, unit_n, "m");
+            snprintf(unit, unit_n, "%s", bike_tr(STR_UNIT_M));
         }
         break;
     case BIKE_FIELD_REMAINING:
         snprintf(value, value_n, "%.2f", app->nav.remaining_m / 1000.0);
-        snprintf(unit, unit_n, "km");
+        snprintf(unit, unit_n, "%s", bike_tr(STR_UNIT_KM));
         break;
     default:
         snprintf(value, value_n, "--");
@@ -200,7 +205,7 @@ size_t bike_ui_config_pack(const bike_ui_config_t *cfg, uint8_t *out, size_t out
     memset(out, 0, BIKE_UI_CONFIG_BYTES);
     out[0] = 'W';
     out[1] = 'F';
-    out[2] = 4;
+    out[2] = 5;
     out[3] = cfg->layout;
     memcpy(out + 4, cfg->slot, BIKE_FIELD_SLOTS);
     out[10] = cfg->heading_up ? 1 : 0;
@@ -218,6 +223,7 @@ size_t bike_ui_config_pack(const bike_ui_config_t *cfg, uint8_t *out, size_t out
     out[22] = cfg->gps_save ? 1 : 0;
     out[23] = cfg->fields_1hz ? 1 : 0;
     out[24] = cfg->wifi_off ? 1 : 0;
+    out[25] = cfg->language == BIKE_LANG_EN ? BIKE_LANG_EN : BIKE_LANG_DA;
     return BIKE_UI_CONFIG_BYTES;
 }
 
@@ -228,7 +234,7 @@ bool bike_ui_config_unpack(bike_ui_config_t *cfg, const uint8_t *in, size_t in_n
         return false;
     }
     bike_ui_config_defaults(&tmp);
-    if (in[0] != 'W' || in[1] != 'F' || (in[2] != 1 && in[2] != 2 && in[2] != 3 && in[2] != 4)) {
+    if (in[0] != 'W' || in[1] != 'F' || in[2] < 1 || in[2] > 5) {
         return false;
     }
     tmp.layout = in[3];
@@ -253,6 +259,9 @@ bool bike_ui_config_unpack(bike_ui_config_t *cfg, const uint8_t *in, size_t in_n
         tmp.gps_save = in[22] ? 1 : 0;
         tmp.fields_1hz = in[23] ? 1 : 0;
         tmp.wifi_off = in[24] ? 1 : 0;
+        if (in[2] >= 5 && in_n >= 26 && in[25] <= BIKE_LANG_EN) {
+            tmp.language = in[25];
+        }
     } else if (tmp.spare) {
         uint8_t roads = tmp.road_names;
         bike_power_apply_preset(&tmp, BIKE_POWER_SPARE);

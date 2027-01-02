@@ -87,7 +87,7 @@ ACK status: `0` OK, `1` bad frame, `2` bad offset, `3` CRC, `4` too large, `5` p
 | 9 | Pause or resume recording |
 | 10 | Lap |
 
-Settings keys: `1` backlight percent, `2` autopause `0/1`.
+Settings keys: `1` backlight percent, `2` autopause `0/1`, `3` language (`0` Danish, `1` English).
 
 ### Data fields (`0x23`)
 

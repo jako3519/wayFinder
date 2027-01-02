@@ -23,7 +23,7 @@ import kotlinx.coroutines.withContext
 import java.io.File
 
 data class UiState(
-    val status: String = "Ikke forbundet",
+    val status: String = "",
     val connected: Boolean = false,
     val settings: AppSettings = AppSettings(),
     val ride: BikeProtocol.RideSample? = null,
@@ -38,7 +38,9 @@ data class UiState(
 
 class BikeViewModel(app: Application) : AndroidViewModel(app), LinkListener {
     private val store = SettingsStore(app)
-    private val _state = MutableStateFlow(UiState(settings = store.load()))
+    private val _state = MutableStateFlow(
+        UiState(settings = store.load(), status = localizedString(R.string.status_disconnected)),
+    )
     val state: StateFlow<UiState> = _state
 
     private var link: BikeLink? = null
@@ -56,22 +58,47 @@ class BikeViewModel(app: Application) : AndroidViewModel(app), LinkListener {
         _state.value = _state.value.copy(settings = s)
     }
 
+    fun setLanguage(language: String) {
+        val next = _state.value.settings.copy(language = language)
+        store.save(next)
+        _state.value = _state.value.copy(settings = next)
+        LocaleHelper.apply(language)
+        if (!_state.value.connected) {
+            _state.value = _state.value.copy(status = localizedString(R.string.status_disconnected))
+        }
+        sendLanguage()
+    }
+
+    private fun localizedString(id: Int, vararg args: Any): String {
+        val ctx = LocaleHelper.localizedContext(getApplication())
+        return if (args.isEmpty()) ctx.getString(id) else ctx.getString(id, *args)
+    }
+
+    fun sendLanguage() {
+        if (link?.isConnected() != true) {
+            return
+        }
+        val value = LocaleHelper.deviceLanguage(_state.value.settings.language)
+        link?.send(BikeProtocol.encode(BikeProtocol.SETTINGS, seq++, byteArrayOf(BikeProtocol.SET_LANGUAGE.toByte(), value.toByte())))
+    }
+
     fun connect() {
         disconnect()
         val s = _state.value.settings
+        val localized = LocaleHelper.localizedContext(getApplication())
         link = if (s.useTcp) {
-            TcpBikeLink(s.tcpHost.trim(), s.tcpPort, this)
+            TcpBikeLink(localized, s.tcpHost.trim(), s.tcpPort, this)
         } else {
-            BleBikeLink(getApplication(), this)
+            BleBikeLink(localized, this)
         }
-        _state.value = _state.value.copy(status = "Forbinder via ${link?.label}...")
+        _state.value = _state.value.copy(status = localizedString(R.string.status_connecting, link?.label ?: ""))
         link?.connect()
     }
 
     fun disconnect() {
         link?.disconnect()
         link = null
-        _state.value = _state.value.copy(connected = false, status = "Afbrudt")
+        _state.value = _state.value.copy(connected = false, status = localizedString(R.string.status_closed))
     }
 
     fun importGpx(uri: Uri) {
@@ -81,9 +108,11 @@ class BikeViewModel(app: Application) : AndroidViewModel(app), LinkListener {
                     getApplication<Application>().contentResolver.openInputStream(uri)
                         ?.bufferedReader()?.readText().orEmpty()
                 }
-                setRoute(text, "Importeret GPX")
+                setRoute(text, localizedString(R.string.status_gpx_imported))
             } catch (e: Exception) {
-                _state.value = _state.value.copy(status = "Kunne ikke læse GPX: ${e.message}")
+                _state.value = _state.value.copy(
+                    status = localizedString(R.string.status_gpx_failed, e.message ?: ""),
+                )
             }
         }
     }
@@ -92,10 +121,13 @@ class BikeViewModel(app: Application) : AndroidViewModel(app), LinkListener {
         viewModelScope.launch {
             val s = _state.value.settings
             if (s.llmApiKey.isBlank()) {
-                _state.value = _state.value.copy(status = "Indtast LLM API-nøgle under Indstillinger")
+                _state.value = _state.value.copy(status = localizedString(R.string.status_need_llm))
                 return@launch
             }
-            _state.value = _state.value.copy(busy = true, status = "Spørger sprogmodellen...")
+            _state.value = _state.value.copy(
+                busy = true,
+                status = localizedString(R.string.status_asking_llm),
+            )
             try {
                 val planned = withContext(Dispatchers.IO) {
                     val req = Planner.askLlm(s.llmBaseUrl, s.llmApiKey, s.llmModel, prompt)
@@ -103,7 +135,10 @@ class BikeViewModel(app: Application) : AndroidViewModel(app), LinkListener {
                 }
                 applyPlanned(planned)
             } catch (e: Exception) {
-                _state.value = _state.value.copy(busy = false, status = "Planlægning fejlede: ${e.message}")
+                _state.value = _state.value.copy(
+                    busy = false,
+                    status = localizedString(R.string.status_plan_failed, e.message ?: ""),
+                )
             }
         }
     }
@@ -111,16 +146,18 @@ class BikeViewModel(app: Application) : AndroidViewModel(app), LinkListener {
     fun sendRoute() {
         val gpx = _state.value.routeGpx
         if (gpx.isBlank()) {
-            _state.value = _state.value.copy(status = "Ingen rute at sende")
+            _state.value = _state.value.copy(status = localizedString(R.string.status_no_route))
             return
         }
         viewModelScope.launch(Dispatchers.IO) {
             try {
                 sendRouteBytes(gpx.toByteArray(Charsets.UTF_8))
                 sendCtrl(BikeProtocol.CTRL_START_NAV)
-                _state.value = _state.value.copy(status = "Rute sendt og navigation startet")
+                _state.value = _state.value.copy(status = localizedString(R.string.status_route_sent))
             } catch (e: Exception) {
-                _state.value = _state.value.copy(status = "Kunne ikke sende rute: ${e.message}")
+                _state.value = _state.value.copy(
+                    status = localizedString(R.string.status_route_failed, e.message ?: ""),
+                )
             }
         }
     }
@@ -137,14 +174,14 @@ class BikeViewModel(app: Application) : AndroidViewModel(app), LinkListener {
             payload[i + 1] = slots.getOrElse(i) { 0 }.toByte()
         }
         link?.send(BikeProtocol.encode(BikeProtocol.FIELDS, seq++, payload))
-        _state.value = _state.value.copy(status = "Datafelter sendt til computeren")
+        _state.value = _state.value.copy(status = localizedString(R.string.status_fields_sent))
     }
 
     fun syncRide() {
         rideBuf.clear()
         rideExpected = 0
         sendCtrl(BikeProtocol.CTRL_SYNC_RIDE)
-        _state.value = _state.value.copy(status = "Henter seneste tur...")
+        _state.value = _state.value.copy(status = localizedString(R.string.status_fetching_ride))
     }
 
     override fun onBytes(data: ByteArray) {
@@ -157,6 +194,7 @@ class BikeViewModel(app: Application) : AndroidViewModel(app), LinkListener {
         _state.value = _state.value.copy(connected = connected || (link?.isConnected() == true), status = message)
         if (connected) {
             sendCtrl(BikeProtocol.CTRL_WAKE)
+            sendLanguage()
         }
     }
 
@@ -196,7 +234,7 @@ class BikeViewModel(app: Application) : AndroidViewModel(app), LinkListener {
                 file.writeBytes(bytes)
                 _state.value = _state.value.copy(
                     syncedRidePath = file.absolutePath,
-                    status = "Tur gemt: ${file.name} (${bytes.size} bytes)",
+                    status = localizedString(R.string.status_ride_saved, file.name, bytes.size),
                 )
             }
             BikeProtocol.CTRL_ACK -> {
@@ -216,7 +254,7 @@ class BikeViewModel(app: Application) : AndroidViewModel(app), LinkListener {
             routePoints = pts,
             routeKm = Gpx.lengthKm(pts),
             planNotes = note,
-            status = "$note (${pts.size} punkter)",
+            status = localizedString(R.string.status_points_fmt, note, pts.size),
         )
     }
 
@@ -227,12 +265,12 @@ class BikeViewModel(app: Application) : AndroidViewModel(app), LinkListener {
             routePoints = planned.points,
             routeKm = planned.distanceKm,
             planNotes = planned.notes,
-            status = "Rute klar: %.1f km".format(planned.distanceKm),
+            status = localizedString(R.string.status_route_ready, planned.distanceKm),
         )
     }
 
     private fun sendRouteBytes(bytes: ByteArray) {
-        val l = link ?: throw IllegalStateException("Ikke forbundet")
+        val l = link ?: throw IllegalStateException(localizedString(R.string.status_not_connected))
         val crc = BikeProtocol.crc32(bytes)
         val begin = ByteArray(13)
         BikeProtocol.putU32(begin, 0, 1)
@@ -263,7 +301,11 @@ class BikeViewModel(app: Application) : AndroidViewModel(app), LinkListener {
                 ackLock.wait(200)
             }
         }
-        val status = lastAckStatus ?: throw IllegalStateException("Intet ACK fra computeren")
-        if (status != 0) throw IllegalStateException("ACK status $status ved offset $lastAckOffset")
+        val status = lastAckStatus ?: throw IllegalStateException(localizedString(R.string.status_no_ack))
+        if (status != 0) {
+            throw IllegalStateException(
+                localizedString(R.string.status_ack_fmt, status, lastAckOffset),
+            )
+        }
     }
 }

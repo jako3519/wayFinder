@@ -37,7 +37,7 @@ static void usage(const char *argv0)
 {
     printf("Usage: %s [--gpx PATH] [--speed FACTOR] [--tiles DIR] [--rides DIR]\n"
            "          [--tcp-port PORT] [--seek SEC] [--scale N] [--real-size] [--scene NAME]\n"
-           "          [--road-names alle|faa|ingen]\n"
+           "          [--road-names alle|faa|ingen] [--lang da|en]\n"
            "          [--headless] [--screenshot-dir DIR] [--frames N]\n",
            argv0);
 }
@@ -264,9 +264,14 @@ static bool save_ppm_from_screen(const char *path)
     if (snap == NULL) {
         return false;
     }
+    /* Battery prompts and other overlays live on the top layer, which a screen snapshot skips. */
+    lv_draw_buf_t *top = lv_snapshot_take(lv_layer_top(), LV_COLOR_FORMAT_ARGB8888);
     FILE *f = fopen(path, "wb");
     if (f == NULL) {
         lv_draw_buf_destroy(snap);
+        if (top != NULL) {
+            lv_draw_buf_destroy(top);
+        }
         return false;
     }
     int w = snap->header.w;
@@ -274,14 +279,35 @@ static bool save_ppm_from_screen(const char *path)
     fprintf(f, "P6\n%d %d\n255\n", w, h);
     for (int y = 0; y < h; y++) {
         uint8_t *row = (uint8_t *)snap->data + y * snap->header.stride;
+        uint8_t *over = NULL;
+        if (top != NULL && y < (int)top->header.h) {
+            over = (uint8_t *)top->data + y * top->header.stride;
+        }
         /* LVGL RGB888 is stored blue, green, red. PPM wants red, green, blue. */
         for (int x = 0; x < w; x++) {
-            uint8_t rgb[3] = {row[x * 3 + 2], row[x * 3 + 1], row[x * 3 + 0]};
+            uint8_t b = row[x * 3 + 0];
+            uint8_t g = row[x * 3 + 1];
+            uint8_t r = row[x * 3 + 2];
+            if (over != NULL && x < (int)top->header.w) {
+                uint8_t oa = over[x * 4 + 3];
+                if (oa != 0) {
+                    uint8_t ob = over[x * 4 + 0];
+                    uint8_t og = over[x * 4 + 1];
+                    uint8_t or = over[x * 4 + 2];
+                    r = (uint8_t)((or * oa + r * (255 - oa)) / 255);
+                    g = (uint8_t)((og * oa + g * (255 - oa)) / 255);
+                    b = (uint8_t)((ob * oa + b * (255 - oa)) / 255);
+                }
+            }
+            uint8_t rgb[3] = {r, g, b};
             fwrite(rgb, 1, 3, f);
         }
     }
     fclose(f);
     lv_draw_buf_destroy(snap);
+    if (top != NULL) {
+        lv_draw_buf_destroy(top);
+    }
     return true;
 }
 
@@ -303,6 +329,7 @@ int main(int argc, char **argv)
     const char *scene = NULL;
     const char *dump = NULL;
     const char *road_names = NULL;
+    const char *lang = NULL;
 
     for (int i = 1; i < argc; i++) {
         if (strcmp(argv[i], "--gpx") == 0 && i + 1 < argc) {
@@ -329,6 +356,8 @@ int main(int argc, char **argv)
             real_size = true;
         } else if (strcmp(argv[i], "--road-names") == 0 && i + 1 < argc) {
             road_names = argv[++i];
+        } else if (strcmp(argv[i], "--lang") == 0 && i + 1 < argc) {
+            lang = argv[++i];
         } else if (strcmp(argv[i], "--scene") == 0 && i + 1 < argc) {
             scene = argv[++i];
         } else if (strcmp(argv[i], "--dump") == 0 && i + 1 < argc) {
@@ -448,6 +477,9 @@ int main(int argc, char **argv)
     static bike_app_t app;
     bike_app_init(&app);
     bike_ui_init(&app);
+    if (lang != NULL) {
+        bike_ui_set_language((strcmp(lang, "en") == 0 || strcmp(lang, "EN") == 0) ? 1 : 0, false);
+    }
     if (scene) {
         bike_ui_show_scene(scene);
     }

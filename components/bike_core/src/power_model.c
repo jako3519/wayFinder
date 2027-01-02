@@ -1,5 +1,7 @@
 #include "power_model.h"
 
+#include "bike_i18n.h"
+
 #include <stdio.h>
 #include <string.h>
 
@@ -346,9 +348,9 @@ void bike_power_format_remain(int remain_min, char *buf, size_t buf_n)
     int hours = remain_min / 60;
     int mins = remain_min % 60;
     if (hours > 0) {
-        snprintf(buf, buf_n, "ca. %d t %d min tilbage", hours, mins);
+        snprintf(buf, buf_n, bike_tr(STR_REMAIN_HM), hours, mins);
     } else {
-        snprintf(buf, buf_n, "ca. %d min tilbage", mins);
+        snprintf(buf, buf_n, bike_tr(STR_REMAIN_M), mins);
     }
 }
 
@@ -363,9 +365,9 @@ void bike_power_format_hours(int remain_min, char *buf, size_t buf_n)
     }
     hours = (remain_min + 30) / 60;
     if (hours < 1) {
-        snprintf(buf, buf_n, "ca. %d min", remain_min);
+        snprintf(buf, buf_n, bike_tr(STR_MIN_SHORT), remain_min);
     } else {
-        snprintf(buf, buf_n, "ca. %d t", hours);
+        snprintf(buf, buf_n, bike_tr(STR_HOURS_SHORT), hours);
     }
 }
 

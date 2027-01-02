@@ -11,6 +11,8 @@
 #include "bike_tiles.h"
 #include "bike_vmap.h"
 #include "power_model.h"
+#include "bike_i18n.h"
+#include "bike_nav.h"
 
 #include <math.h>
 #include <stdio.h>
@@ -243,6 +245,16 @@ static void test_ble(void)
     CHECK(s.request_fields);
     CHECK(s.fields_layout == 4);
     CHECK(s.fields_slot[1] == BIKE_FIELD_DISTANCE);
+
+    bike_ble_frame_t lang;
+    bike_ble_frame_init(&lang, BIKE_MSG_SETTINGS, 6, 0);
+    lang.payload[0] = BIKE_SET_LANGUAGE;
+    lang.payload[1] = 1;
+    lang.length = 2;
+    n = bike_ble_encode(&lang, raw, sizeof(raw));
+    bike_ble_session_rx(&s, raw, n, 60, &route);
+    CHECK(s.settings.language_set);
+    CHECK(s.settings.language == 1);
 }
 
 static void test_fields(void)
@@ -323,6 +335,22 @@ static void test_fields(void)
     bike_power_mark_custom(&cfg);
     CHECK(cfg.power_preset == BIKE_POWER_CUSTOM);
     CHECK(cfg.spare == 0);
+    CHECK(cfg.language == BIKE_LANG_DA);
+    bike_i18n_set(BIKE_LANG_DA);
+    CHECK(strcmp(bike_field_caption(BIKE_FIELD_SPEED), "FART") == 0);
+    CHECK(strcmp(bike_turn_label(BIKE_TURN_SLIGHT_LEFT), "Hold venstre") == 0);
+    CHECK(strcmp(bike_turn_label(BIKE_TURN_RIGHT), "Drej til højre") == 0);
+    cfg.language = BIKE_LANG_EN;
+    CHECK(bike_ui_config_pack(&cfg, packed, sizeof(packed)) == BIKE_UI_CONFIG_BYTES);
+    CHECK(bike_ui_config_unpack(&back, packed, sizeof(packed)));
+    CHECK(back.language == BIKE_LANG_EN);
+    bike_i18n_set(BIKE_LANG_EN);
+    CHECK(strcmp(bike_field_caption(BIKE_FIELD_SPEED), "SPEED") == 0);
+    CHECK(strcmp(bike_field_caption(BIKE_FIELD_HR), "HEART RATE") == 0);
+    CHECK(strcmp(bike_turn_label(BIKE_TURN_RIGHT), "Turn right") == 0);
+    CHECK(strcmp(bike_tr(STR_PRESET_SAVER), "Saver") == 0);
+    CHECK(strcmp(bike_tr(STR_OSM_ATTR), "Map data © OpenStreetMap contributors") == 0);
+    bike_i18n_set(BIKE_LANG_DA);
     bike_ui_config_defaults(&normal);
     CHECK(bike_power_feature_save_ma(&normal, BIKE_PWR_FEAT_CPU) < 0.4f);
     CHECK(bike_power_feature_offer_ma(&normal, BIKE_PWR_FEAT_CPU) > 20.0f);

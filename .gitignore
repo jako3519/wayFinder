@@ -34,5 +34,6 @@ android/build/
 android/app/build/
 android/local.properties
 android/.cxx/
+android/.kotlin/
 *.apk
 !dist/*.apk

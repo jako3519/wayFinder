@@ -16,6 +16,7 @@ Skærmbilleder fra simulatoren:
 - Optagelse til GPX med start, pause, stop og lap. Filen kan uploades til Garmin Connect eller Strava.
 - Simulatoren viser falske puls-, kadence- og effektsensorer.
 - Android-appen forbinder til simulatoren over TCP med samme rammer som BLE, importerer GPX, planlægger en rute og viser live turdata.
+- Sprog kan vælges på computeren under **Menu → Sprog** (Dansk / English) og i appen under **Indstil → Sprog** (System / Dansk / English). Valget gemmes og skifter med det samme. Appen sender sproget til computeren over BLE eller TCP, så telefon og computer matcher. Simulatoren kan også startes med `--lang da` eller `--lang en`. Første start er dansk.
 - Firmware til ESP32-S3 bygger med ESP-IDF 5.5. Display, touch, GNSS, SD og BLE på det rigtige board er ikke afprøvet her.
 
 ## Det du skal bruge på Windows
@@ -184,3 +185,9 @@ cd android && ./gradlew :app:testDebugUnitTest
 | Windows BLE-peripheral til simulatoren | Ikke lavet. Brug TCP |
 
 Berøring på CST328 returnerer i den nuværende firmware altid et tryk, indtil den rigtige status-byte er tjekket på boardet. GNSS-uret bruges til GPX-tid, når modulet sender dato.
+
+## English
+
+Wayfinder is a DIY GPS bike computer for the Waveshare ESP32-S3-Touch-LCD-2.8 and an Android app. The firmware and the PC simulator share the same UI code.
+
+Language can be switched on the computer under **Menu → Language** (Dansk / English) and in the app under **Settings → Language** (System / Dansk / English). The choice is saved and applies immediately. The app sends the language to the computer over BLE or TCP so the phone and computer match. Start the simulator with `--lang da` or `--lang en` to override the saved setting. The first run defaults to Danish. Units stay metric (`km/t` in Danish, `km/h` in English).

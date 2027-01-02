@@ -1,10 +1,13 @@
 package dk.jakob.bikecomputer.link
 
+import android.content.Context
+import dk.jakob.bikecomputer.R
 import java.net.InetSocketAddress
 import java.net.Socket
 import kotlin.concurrent.thread
 
 class TcpBikeLink(
+    private val context: Context,
     private val host: String,
     private val port: Int,
     private val listener: LinkListener,
@@ -22,7 +25,7 @@ class TcpBikeLink(
                 s.connect(InetSocketAddress(host, port), 5000)
                 s.tcpNoDelay = true
                 socket = s
-                listener.onState(true, "Forbundet til simulator $host:$port")
+                listener.onState(true, context.getString(R.string.tcp_connected, host, port))
                 val buf = ByteArray(1024)
                 val input = s.getInputStream()
                 while (running) {
@@ -31,9 +34,9 @@ class TcpBikeLink(
                     if (n > 0) listener.onBytes(buf.copyOf(n))
                 }
             } catch (e: Exception) {
-                listener.onState(false, "TCP fejl: ${e.message}")
+                listener.onState(false, context.getString(R.string.tcp_error, e.message ?: ""))
             } finally {
-                listener.onState(false, "TCP afbrudt")
+                listener.onState(false, context.getString(R.string.tcp_closed))
                 closeSocket()
             }
         }
