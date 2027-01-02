@@ -1,7 +1,10 @@
 #include "bike_app.h"
 
 #include "bike_board.h"
+#include "bike_fields.h"
+#include "bike_i18n.h"
 #include "bike_roads.h"
+#include "power_model.h"
 
 #include <stdio.h>
 #include <stdlib.h>
@@ -115,6 +118,16 @@ void bike_app_init(bike_app_t *app)
     app->date_mo = 6;
     app->date_d = 15;
     bike_power_activity(&app->power, bike_board_millis());
+    {
+        uint8_t cfg_buf[BIKE_UI_CONFIG_BYTES];
+        size_t cfg_got = 0;
+        bike_ui_config_defaults(&app->ui);
+        if (bike_board_config_load(cfg_buf, sizeof(cfg_buf), &cfg_got)) {
+            bike_ui_config_unpack(&app->ui, cfg_buf, cfg_got);
+        }
+        app->ui.heading_up = app->ui.heading_up ? 1 : 0;
+        bike_i18n_set(app->ui.language);
+    }
 
     if (bike_board_load_route(&app->route)) {
         bike_nav_set_route(&app->nav, &app->route);
@@ -155,7 +168,10 @@ void bike_app_toggle_record(bike_app_t *app)
         }
     } else {
         bike_record_stop(&app->rec);
-        bike_ride_stop(&app->ride);
+        /* Keep ride distance and time running after a recording is saved. */
+        if (!app->ride.active) {
+            bike_ride_start(&app->ride, now);
+        }
     }
 }
 
@@ -175,6 +191,7 @@ void bike_app_lap(bike_app_t *app)
 {
     bike_power_activity(&app->power, bike_board_millis());
     bike_record_lap(&app->rec);
+    bike_ride_lap(&app->ride, bike_board_millis());
 }
 
 void bike_app_tick(bike_app_t *app)
@@ -183,6 +200,16 @@ void bike_app_tick(bike_app_t *app)
 
     bike_gps_fix_t fix;
     if (bike_board_gps_poll(&fix)) {
+        static uint32_t last_gps_ms;
+        uint32_t min_gap = 0;
+        if (app->ui.gps_save) {
+            bool near_turn = app->nav.active && app->nav.next_turn != BIKE_TURN_NONE && app->nav.next_turn_m <= 300.0;
+            min_gap = (near_turn || app->nav.off_route || !app->nav.active) ? 1000 : 2500;
+        }
+        if (min_gap > 0 && last_gps_ms != 0 && (now - last_gps_ms) < min_gap) {
+            /* Hold the previous fix so adaptive GPS power-save is visible in the ride. */
+        } else {
+        last_gps_ms = now;
         app->fix = fix;
         bike_ride_update(&app->ride, &app->fix, now);
         if (app->nav.active && app->fix.has_fix) {
@@ -196,6 +223,7 @@ void bike_app_tick(bike_app_t *app)
         if (app->rec.state == BIKE_REC_RECORDING && (now - app->last_rec_ms) >= 1000) {
             bike_record_point(&app->rec, &app->fix, &app->sensors, app->date_y, app->date_mo, app->date_d);
             app->last_rec_ms = now;
+        }
         }
     }
 
@@ -279,12 +307,67 @@ void bike_app_tick(bike_app_t *app)
         bike_app_sync_last_ride(app);
         app->ble.request_sync_ride = false;
     }
-    if (app->ble.settings.backlight > 0) {
-        app->power.backlight = app->ble.settings.backlight;
+    {
+        static uint8_t last_ble_backlight;
+        uint8_t ble_bl = app->ble.settings.backlight;
+        if (ble_bl > 0 && last_ble_backlight != 0 && ble_bl != last_ble_backlight) {
+            app->ui.backlight_pct = ble_bl <= 37 ? 30 : (ble_bl <= 52 ? 45 : (ble_bl <= 80 ? 60 : 100));
+            app->power.backlight = app->ui.backlight_pct;
+            bike_power_mark_custom(&app->ui);
+        }
+        if (ble_bl > 0) {
+            last_ble_backlight = ble_bl;
+        }
+    }
+    if (app->ble.settings.language_set) {
+        app->ui.language = app->ble.settings.language ? BIKE_LANG_EN : BIKE_LANG_DA;
+        bike_i18n_set(app->ui.language);
+        uint8_t packed[BIKE_UI_CONFIG_BYTES];
+        if (bike_ui_config_pack(&app->ui, packed, sizeof(packed)) == BIKE_UI_CONFIG_BYTES) {
+            bike_board_config_save(packed, BIKE_UI_CONFIG_BYTES);
+        }
+        app->ble.settings.language_set = 0;
+    }
+    if (app->ble.request_fields) {
+        bike_ui_config_t next = app->ui;
+        next.layout = app->ble.fields_layout;
+        memcpy(next.slot, app->ble.fields_slot, BIKE_FIELD_SLOTS);
+        if (bike_ui_config_valid(&next)) {
+            app->ui = next;
+            uint8_t packed[BIKE_UI_CONFIG_BYTES];
+            if (bike_ui_config_pack(&app->ui, packed, sizeof(packed)) == BIKE_UI_CONFIG_BYTES) {
+                bike_board_config_save(packed, BIKE_UI_CONFIG_BYTES);
+            }
+        }
+        app->ble.request_fields = false;
     }
 
     bike_ble_session_tick(&app->ble, now);
     bike_board_link_set_awake(app->ble.link_awake);
+
+    app->ui.power_preset = bike_power_detect_preset(&app->ui);
+    app->ui.spare = bike_power_muted_theme(&app->ui) ? 1 : 0;
+
+    uint16_t gps_ms = 200;
+    if (app->ui.gps_save) {
+        bool near_turn = app->nav.active && app->nav.next_turn != BIKE_TURN_NONE && app->nav.next_turn_m <= 300.0;
+        gps_ms = (near_turn || app->nav.off_route || !app->nav.active) ? 1000 : 2500;
+    }
+    bike_board_set_cpu_save(app->ui.low_cpu != 0);
+    bike_board_set_gps_save(app->ui.gps_save != 0, gps_ms);
+    bike_board_set_wifi_policy(app->ui.wifi_off != 0, app->ble.link_awake);
+    bike_board_set_power_save(app->ui.low_cpu != 0);
+
+    app->power.backlight = app->ui.backlight_pct ? app->ui.backlight_pct : 100;
+    if (app->ui.auto_dim) {
+        app->power.dim_backlight = 30;
+        app->power.dim_after_ms = (uint32_t)app->ui.auto_dim_s * 1000u;
+        app->power.sleep_after_ms = 600000;
+    } else {
+        app->power.dim_backlight = app->power.backlight;
+        app->power.dim_after_ms = 600000;
+        app->power.sleep_after_ms = 600000;
+    }
 
     bike_power_tick(&app->power, now);
     bike_board_set_backlight(bike_power_backlight(&app->power));

@@ -12,21 +12,41 @@ idf_component_register(
         "${APP_DIR}/bike_core/src/bike_ride.c"
         "${APP_DIR}/bike_core/src/bike_nav.c"
         "${APP_DIR}/bike_core/src/bike_roads.c"
+        "${APP_DIR}/bike_core/src/bike_vmap.c"
         "${APP_DIR}/bike_core/src/bike_ble_proto.c"
         "${APP_DIR}/bike_core/src/bike_ble_session.c"
         "${APP_DIR}/bike_core/src/bike_tiles.c"
         "${APP_DIR}/bike_core/src/bike_sensors.c"
         "${APP_DIR}/bike_core/src/bike_power.c"
         "${APP_DIR}/bike_core/src/bike_record.c"
+        "${APP_DIR}/bike_core/src/bike_fields.c"
+        "${APP_DIR}/bike_core/src/power_model.c"
+        "${APP_DIR}/bike_core/src/bike_i18n.c"
+        "${APP_DIR}/bike_core/src/strings_da.c"
+        "${APP_DIR}/bike_core/src/strings_en.c"
         "${APP_DIR}/bike_core/src/bike_app.c"
         "${APP_DIR}/bike_ui/src/bike_ui.c"
+        "${APP_DIR}/bike_ui/src/bike_map.c"
+        "${APP_DIR}/bike_ui/src/bike_theme.c"
+        "${APP_DIR}/bike_ui/fonts/font_ui_9.c"
+        "${APP_DIR}/bike_ui/fonts/font_ui_11.c"
         "${APP_DIR}/bike_ui/fonts/font_ui_12.c"
+        "${APP_DIR}/bike_ui/fonts/font_ui_13.c"
         "${APP_DIR}/bike_ui/fonts/font_ui_14.c"
         "${APP_DIR}/bike_ui/fonts/font_ui_16.c"
+        "${APP_DIR}/bike_ui/fonts/font_ui_17.c"
+        "${APP_DIR}/bike_ui/fonts/font_ui_18.c"
         "${APP_DIR}/bike_ui/fonts/font_ui_22.c"
+        "${APP_DIR}/bike_ui/fonts/font_ui_26.c"
+        "${APP_DIR}/bike_ui/fonts/font_ui_28.c"
         "${APP_DIR}/bike_ui/fonts/font_num_28.c"
+        "${APP_DIR}/bike_ui/fonts/font_num_32.c"
+        "${APP_DIR}/bike_ui/fonts/font_num_34.c"
+        "${APP_DIR}/bike_ui/fonts/font_num_42.c"
         "${APP_DIR}/bike_ui/fonts/font_num_56.c"
         "${APP_DIR}/bike_ui/fonts/font_num_64.c"
+        "${APP_DIR}/bike_ui/fonts/font_num_84.c"
+        "${APP_DIR}/bike_ui/fonts/font_num_108.c"
     INCLUDE_DIRS
         "."
         "${APP_DIR}/bike_core/include"
@@ -41,4 +61,6 @@ idf_component_register(
         sdmmc
         bt
         vfs
+        esp_hw_support
+        esp_wifi
 )

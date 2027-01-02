@@ -1,5 +1,6 @@
 #include "bike_ble_proto.h"
 #include "bike_ble_session.h"
+#include "bike_fields.h"
 #include "bike_geo.h"
 #include "bike_gps.h"
 #include "bike_gpx.h"
@@ -8,6 +9,10 @@
 #include "bike_ride.h"
 #include "bike_sensors.h"
 #include "bike_tiles.h"
+#include "bike_vmap.h"
+#include "power_model.h"
+#include "bike_i18n.h"
+#include "bike_nav.h"
 
 #include <math.h>
 #include <stdio.h>
@@ -224,6 +229,134 @@ static void test_ble(void)
     n = bike_ble_encode(&sync, raw, sizeof(raw));
     bike_ble_session_rx(&s, raw, n, 40, &route);
     CHECK(s.request_sync_ride);
+
+    bike_ble_frame_t fields;
+    bike_ble_frame_init(&fields, BIKE_MSG_FIELDS, 5, 0);
+    fields.payload[0] = 4;
+    fields.payload[1] = BIKE_FIELD_SPEED;
+    fields.payload[2] = BIKE_FIELD_DISTANCE;
+    fields.payload[3] = BIKE_FIELD_TIME;
+    fields.payload[4] = BIKE_FIELD_HR;
+    fields.payload[5] = BIKE_FIELD_POWER;
+    fields.payload[6] = BIKE_FIELD_CADENCE;
+    fields.length = 7;
+    n = bike_ble_encode(&fields, raw, sizeof(raw));
+    bike_ble_session_rx(&s, raw, n, 50, &route);
+    CHECK(s.request_fields);
+    CHECK(s.fields_layout == 4);
+    CHECK(s.fields_slot[1] == BIKE_FIELD_DISTANCE);
+
+    bike_ble_frame_t lang;
+    bike_ble_frame_init(&lang, BIKE_MSG_SETTINGS, 6, 0);
+    lang.payload[0] = BIKE_SET_LANGUAGE;
+    lang.payload[1] = 1;
+    lang.length = 2;
+    n = bike_ble_encode(&lang, raw, sizeof(raw));
+    bike_ble_session_rx(&s, raw, n, 60, &route);
+    CHECK(s.settings.language_set);
+    CHECK(s.settings.language == 1);
+}
+
+static void test_fields(void)
+{
+    bike_ui_config_t cfg, back;
+    bike_ui_config_defaults(&cfg);
+    CHECK(bike_ui_config_valid(&cfg));
+    CHECK(cfg.layout == BIKE_LAYOUT_MAP);
+    CHECK(cfg.slot[0] == BIKE_FIELD_SPEED);
+    CHECK(cfg.slot[1] == BIKE_FIELD_HR);
+    uint8_t packed[BIKE_UI_CONFIG_BYTES];
+    CHECK(bike_ui_config_pack(&cfg, packed, sizeof(packed)) == BIKE_UI_CONFIG_BYTES);
+    CHECK(bike_ui_config_unpack(&back, packed, sizeof(packed)));
+    CHECK(back.layout == BIKE_LAYOUT_MAP);
+    CHECK(back.slot[5] == BIKE_FIELD_TIME);
+    cfg.layout = 1;
+    cfg.spare = 1;
+    CHECK(bike_ui_config_pack(&cfg, packed, sizeof(packed)) == BIKE_UI_CONFIG_BYTES);
+    CHECK(bike_ui_config_unpack(&back, packed, sizeof(packed)));
+    CHECK(back.layout == 1);
+    CHECK(back.spare == 1);
+    CHECK(cfg.road_names == BIKE_ROAD_NAMES_FEW);
+    CHECK(back.road_names == BIKE_ROAD_NAMES_FEW);
+    cfg.road_names = BIKE_ROAD_NAMES_NONE;
+    CHECK(bike_ui_config_pack(&cfg, packed, sizeof(packed)) == BIKE_UI_CONFIG_BYTES);
+    CHECK(bike_ui_config_unpack(&back, packed, sizeof(packed)));
+    CHECK(back.road_names == BIKE_ROAD_NAMES_NONE);
+    packed[3] = 3;
+    CHECK(!bike_ui_config_unpack(&back, packed, sizeof(packed)));
+    bike_power_apply_preset(&cfg, BIKE_POWER_SPARE);
+    CHECK(cfg.backlight_pct == 60);
+    CHECK(cfg.auto_dim == 0);
+    CHECK(cfg.static_map == 1);
+    CHECK(cfg.static_heading_deg == 30);
+    CHECK(cfg.road_names == BIKE_ROAD_NAMES_FEW);
+    CHECK(cfg.spare == 1);
+    CHECK(bike_power_detect_preset(&cfg) == BIKE_POWER_SPARE);
+    CHECK(bike_ui_config_pack(&cfg, packed, sizeof(packed)) == BIKE_UI_CONFIG_BYTES);
+    CHECK(bike_ui_config_unpack(&back, packed, sizeof(packed)));
+    CHECK(back.backlight_pct == 60);
+    CHECK(back.static_heading_deg == 30);
+    CHECK(back.power_preset == BIKE_POWER_SPARE);
+    bike_power_estimate_t normal_est, spare_est;
+    bike_ui_config_t normal;
+    bike_ui_config_defaults(&normal);
+    bike_power_estimate(&normal, 100.0f, false, false, &normal_est);
+    bike_power_estimate(&cfg, 100.0f, false, false, &spare_est);
+    CHECK(normal.backlight_pct == 60);
+    CHECK(normal.static_map == 0);
+    CHECK(spare_est.total_ma < normal_est.total_ma);
+    CHECK(spare_est.remain_min > normal_est.remain_min);
+    CHECK(spare_est.screen_ma > 40.0f && spare_est.screen_ma < 44.0f);
+    CHECK(cfg.auto_dim == 0);
+    CHECK(bike_power_preset_hours(BIKE_POWER_NORMAL, false) == 10);
+    CHECK(bike_power_preset_hours(BIKE_POWER_SPARE, false) == 16);
+    CHECK(bike_power_preset_hours(BIKE_POWER_LONG, false) == 25);
+    CHECK(bike_power_preset_hours(BIKE_POWER_NORMAL, true) > 10);
+    bike_ui_config_t lng;
+    bike_ui_config_defaults(&lng);
+    bike_power_apply_preset(&lng, BIKE_POWER_LONG);
+    CHECK(lng.backlight_pct == 45);
+    CHECK(lng.auto_dim == 1);
+    CHECK(lng.static_map == 1);
+    CHECK(lng.gps_save == 1);
+    CHECK(lng.no_anim == 1);
+    CHECK(bike_power_detect_preset(&lng) == BIKE_POWER_LONG);
+    bike_ui_config_t tight = cfg;
+    tight.static_heading_deg = 90;
+    bike_power_estimate_t tight_est;
+    bike_power_estimate(&tight, 100.0f, false, false, &tight_est);
+    CHECK(tight_est.cpu_ma < spare_est.cpu_ma);
+    CHECK(spare_est.capacity_mah == BIKE_BATT_INTERNAL_MAH);
+    bike_power_estimate(&cfg, 100.0f, true, false, &spare_est);
+    CHECK(spare_est.capacity_mah == BIKE_BATT_INTERNAL_MAH + BIKE_BATT_MODULE_MAH);
+    cfg.backlight_pct = 30;
+    cfg.auto_dim = 1;
+    cfg.road_names = BIKE_ROAD_NAMES_NONE;
+    bike_power_mark_custom(&cfg);
+    CHECK(cfg.power_preset == BIKE_POWER_CUSTOM);
+    CHECK(cfg.spare == 0);
+    CHECK(cfg.language == BIKE_LANG_DA);
+    bike_i18n_set(BIKE_LANG_DA);
+    CHECK(strcmp(bike_field_caption(BIKE_FIELD_SPEED), "FART") == 0);
+    CHECK(strcmp(bike_turn_label(BIKE_TURN_SLIGHT_LEFT), "Hold venstre") == 0);
+    CHECK(strcmp(bike_turn_label(BIKE_TURN_RIGHT), "Drej til højre") == 0);
+    cfg.language = BIKE_LANG_EN;
+    CHECK(bike_ui_config_pack(&cfg, packed, sizeof(packed)) == BIKE_UI_CONFIG_BYTES);
+    CHECK(bike_ui_config_unpack(&back, packed, sizeof(packed)));
+    CHECK(back.language == BIKE_LANG_EN);
+    bike_i18n_set(BIKE_LANG_EN);
+    CHECK(strcmp(bike_field_caption(BIKE_FIELD_SPEED), "SPEED") == 0);
+    CHECK(strcmp(bike_field_caption(BIKE_FIELD_HR), "HEART RATE") == 0);
+    CHECK(strcmp(bike_turn_label(BIKE_TURN_RIGHT), "Turn right") == 0);
+    CHECK(strcmp(bike_tr(STR_PRESET_SAVER), "Saver") == 0);
+    CHECK(strcmp(bike_tr(STR_OSM_ATTR), "Map data © OpenStreetMap contributors") == 0);
+    bike_i18n_set(BIKE_LANG_DA);
+    bike_ui_config_defaults(&normal);
+    CHECK(bike_power_feature_save_ma(&normal, BIKE_PWR_FEAT_CPU) < 0.4f);
+    CHECK(bike_power_feature_offer_ma(&normal, BIKE_PWR_FEAT_CPU) > 20.0f);
+    CHECK(bike_power_feature_offer_min(&normal, 100.0f, false, BIKE_PWR_FEAT_GPS) > 0);
+    bike_power_apply_preset(&normal, BIKE_POWER_SPARE);
+    CHECK(bike_power_feature_save_ma(&normal, BIKE_PWR_FEAT_CPU) > 20.0f);
 }
 
 static void test_sensors_tiles(void)
@@ -245,6 +378,39 @@ static void test_sensors_tiles(void)
     CHECK(pos.px >= 0 && pos.px < 256);
 }
 
+static void test_vmap(void)
+{
+    FILE *f = fopen("data/aarhus.vmap", "rb");
+    CHECK(f != NULL);
+    if (f == NULL) {
+        return;
+    }
+    fseek(f, 0, SEEK_END);
+    long n = ftell(f);
+    fseek(f, 0, SEEK_SET);
+    CHECK(n > 12 && n < 768 * 1024);
+    uint8_t *buf = malloc((size_t)n);
+    CHECK(buf != NULL);
+    if (buf == NULL) {
+        fclose(f);
+        return;
+    }
+    CHECK(fread(buf, 1, (size_t)n, f) == (size_t)n);
+    fclose(f);
+    CHECK(bike_vmap_load(buf, (size_t)n));
+    CHECK(bike_vmap_count() > 1000);
+    bike_vmap_feature_t first, last;
+    CHECK(bike_vmap_feature(0, &first));
+    CHECK(bike_vmap_feature(bike_vmap_count() - 1, &last));
+    CHECK(first.count >= 2);
+    CHECK(last.count >= 2);
+    double lat, lon;
+    bike_vmap_point(&last, 0, &lat, &lon);
+    CHECK(lat > 56.0 && lat < 56.3);
+    CHECK(lon > 10.0 && lon < 10.4);
+    free(buf);
+}
+
 int main(int argc, char **argv)
 {
     const char *gpx = (argc > 1) ? argv[1] : "data/aarhus.gpx";
@@ -253,7 +419,9 @@ int main(int argc, char **argv)
     test_gpx(gpx);
     test_ride_and_nav(gpx);
     test_ble();
+    test_fields();
     test_sensors_tiles();
+    test_vmap();
     if (g_fails) {
         fprintf(stderr, "%d checks failed\n", g_fails);
         return 1;

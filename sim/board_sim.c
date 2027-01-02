@@ -3,8 +3,12 @@
 #include "bike_board.h"
 #include "bike_gps.h"
 #include "bike_gpx.h"
+#include "bike_nav.h"
+#include "bike_ride.h"
 
+#define SDL_MAIN_HANDLED
 #include <SDL.h>
+#include <stdint.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -38,6 +42,9 @@ static bike_gpx_point_t g_play_pts[BIKE_GPX_MAX_POINTS];
 static bike_gps_gpx_src_t g_play;
 static char g_file_buf[512 * 1024];
 static bool g_play_ready;
+static bool g_autoplay;
+static bool g_route_armed;
+static bool g_demo_playing;
 
 static uint32_t g_start_ticks;
 static FILE *g_ride_fp;
@@ -72,6 +79,11 @@ void bike_sim_configure(const char *gpx_path, const char *tiles_dir, const char 
     if (tcp_port > 0) {
         g_tcp_port = tcp_port;
     }
+}
+
+void bike_sim_set_autoplay(bool autoplay)
+{
+    g_autoplay = autoplay;
 }
 
 static void set_nonblock(sock_t s)
@@ -155,12 +167,35 @@ bool bike_board_gps_poll(bike_gps_fix_t *fix)
 
 float bike_board_battery_percent(void)
 {
-    return 82.0f;
+    const char *pct = getenv("BIKE_BATTERY_PCT");
+    if (pct != NULL && pct[0] != '\0') {
+        float v = (float)atof(pct);
+        if (v < 0.0f) {
+            v = 0.0f;
+        }
+        if (v > 100.0f) {
+            v = 100.0f;
+        }
+        return v;
+    }
+    return 100.0f;
 }
 
 bool bike_board_battery_charging(void)
 {
     return false;
+}
+
+int bike_board_battery_mv(void)
+{
+    float pct = bike_board_battery_percent();
+    return (int)(3300.0f + pct * 9.0f + 0.5f);
+}
+
+bool bike_board_battery_module_attached(void)
+{
+    const char *mod = getenv("BIKE_BATTERY_MODULE");
+    return mod != NULL && mod[0] == '1';
 }
 
 bool bike_board_button_prev(void)
@@ -189,6 +224,9 @@ void bike_board_clock(int *hour, int *minute, int *second)
 
 bool bike_board_load_route(bike_gpx_track_t *track)
 {
+    if (!g_route_armed) {
+        return false;
+    }
     return bike_gpx_load_file(g_gpx_path, track, g_file_buf, sizeof(g_file_buf));
 }
 
@@ -204,6 +242,18 @@ bool bike_board_roads_read(uint8_t *buf, size_t buf_len, size_t *got)
     return n > 0;
 }
 
+bool bike_board_map_read(uint8_t *buf, size_t buf_len, size_t *got)
+{
+    FILE *f = fopen("data/aarhus.vmap", "rb");
+    if (f == NULL) {
+        return false;
+    }
+    size_t n = fread(buf, 1, buf_len, f);
+    fclose(f);
+    *got = n;
+    return n > 12;
+}
+
 bool bike_board_tile_read(int z, int x, int y, uint8_t *buf, size_t buf_len, size_t *got)
 {
     char path[320];
@@ -213,9 +263,10 @@ bool bike_board_tile_read(int z, int x, int y, uint8_t *buf, size_t buf_len, siz
         return false;
     }
     size_t n = fread(buf, 1, buf_len, f);
+    int extra = fgetc(f);
     fclose(f);
     *got = n;
-    return n > 0;
+    return n > 0 && extra == EOF;
 }
 
 bool bike_board_ride_open(const char *filename)
@@ -306,9 +357,81 @@ bool bike_board_link_has_client(void)
     return g_client != INVALID_SOCKET;
 }
 
+static bool g_power_save;
+
 void bike_board_set_backlight(uint8_t percent)
 {
     (void)percent;
+}
+
+static bool g_cpu_save;
+static bool g_gps_save;
+static uint16_t g_gps_interval_ms = 200;
+static bool g_wifi_off;
+
+void bike_board_set_cpu_save(bool enable)
+{
+    g_cpu_save = enable;
+}
+
+void bike_board_set_gps_save(bool enable, uint16_t interval_ms)
+{
+    g_gps_save = enable;
+    g_gps_interval_ms = interval_ms;
+}
+
+void bike_board_set_wifi_policy(bool wifi_off, bool syncing)
+{
+    g_wifi_off = wifi_off;
+    (void)syncing;
+}
+
+void bike_board_set_power_save(bool enable)
+{
+    g_power_save = enable;
+    bike_board_set_cpu_save(enable);
+}
+
+bool bike_sim_cpu_save(void)
+{
+    return g_cpu_save;
+}
+
+bool bike_sim_wifi_off(void)
+{
+    return g_wifi_off;
+}
+
+uint16_t bike_sim_gps_interval_ms(void)
+{
+    return g_gps_save ? g_gps_interval_ms : 200;
+}
+
+bool bike_board_power_save(void)
+{
+    return g_power_save;
+}
+
+bool bike_board_config_load(uint8_t *buf, size_t buf_len, size_t *got)
+{
+    FILE *f = fopen("wayfinder.cfg", "rb");
+    if (f == NULL) {
+        return false;
+    }
+    *got = fread(buf, 1, buf_len, f);
+    fclose(f);
+    return *got > 0;
+}
+
+bool bike_board_config_save(const uint8_t *buf, size_t len)
+{
+    FILE *f = fopen("wayfinder.cfg", "wb");
+    if (f == NULL) {
+        return false;
+    }
+    bool ok = fwrite(buf, 1, len, f) == len;
+    fclose(f);
+    return ok;
 }
 
 void bike_board_sensors_poll(bike_sensor_sample_t *out)
@@ -376,11 +499,11 @@ void bike_sim_poll_keys(void)
     if (k[SDL_SCANCODE_ESCAPE] || k[SDL_SCANCODE_Q]) {
         g_quit = true;
     }
+    /* Leave mouse and window events on the queue for LVGL's SDL driver.
+     * SDL_PollEvent would consume them here and make touch/swipes dead. */
     SDL_Event e;
-    while (SDL_PollEvent(&e)) {
-        if (e.type == SDL_QUIT) {
-            g_quit = true;
-        }
+    while (SDL_PeepEvents(&e, 1, SDL_GETEVENT, SDL_QUIT, SDL_QUIT) > 0) {
+        g_quit = true;
     }
 }
 
@@ -392,6 +515,56 @@ bool bike_sim_should_quit(void)
 void bike_sim_request_quit(void)
 {
     g_quit = true;
+}
+
+bool bike_sim_demo_playing(void)
+{
+    return g_demo_playing;
+}
+
+void bike_sim_demo_toggle(bike_app_t *app)
+{
+    if (app == NULL) {
+        return;
+    }
+    if (g_demo_playing) {
+        g_demo_playing = false;
+        g_play_ready = false;
+        app->fix.speed_kmh = 0;
+        app->ride.speed_kmh = 0;
+        printf("Demo stopped\n");
+        return;
+    }
+
+    strncpy(g_gpx_path, "data/aarhus.gpx", sizeof(g_gpx_path) - 1);
+    g_gpx_path[sizeof(g_gpx_path) - 1] = '\0';
+    bike_gpx_track_init(&g_play_track, g_play_pts, BIKE_GPX_MAX_POINTS);
+    if (!bike_gpx_load_file(g_gpx_path, &g_play_track, g_file_buf, sizeof(g_file_buf))) {
+        fprintf(stderr, "Demo could not load %s\n", g_gpx_path);
+        return;
+    }
+    bike_gps_gpx_init(&g_play, &g_play_track, 8.0);
+    bike_gps_gpx_start(&g_play, bike_board_millis());
+    g_play_ready = true;
+    g_demo_playing = true;
+    g_route_armed = true;
+
+    bike_gpx_track_init(&app->route, app->route_pts, BIKE_GPX_MAX_POINTS);
+    if (bike_board_load_route(&app->route)) {
+        bike_nav_set_route(&app->nav, &app->route);
+        bike_nav_start(&app->nav);
+    }
+    memset(&app->fix, 0, sizeof(app->fix));
+    bike_ride_start(&app->ride, bike_board_millis());
+    if (app->rec.state == BIKE_REC_IDLE) {
+        bike_app_toggle_record(app);
+        /* toggle_record restarts the ride clock; keep demo stats running either way. */
+        if (!app->ride.active) {
+            bike_ride_start(&app->ride, bike_board_millis());
+        }
+    }
+    app->screen = BIKE_SCREEN_RIDE;
+    printf("Demo: Aarhus-tur at 8.0x (%zu points)\n", g_play_track.count);
 }
 
 void bike_sim_seek_seconds(double seconds)
@@ -409,14 +582,22 @@ void bike_sim_seek_seconds(double seconds)
 void bike_sim_board_start(void)
 {
     g_start_ticks = SDL_GetTicks();
-    bike_gpx_track_init(&g_play_track, g_play_pts, BIKE_GPX_MAX_POINTS);
-    g_play_ready = bike_gpx_load_file(g_gpx_path, &g_play_track, g_file_buf, sizeof(g_file_buf));
-    if (g_play_ready) {
-        bike_gps_gpx_init(&g_play, &g_play_track, g_speed);
-        bike_gps_gpx_start(&g_play, 0);
-        printf("GPX playback %s at %.1fx (%zu points)\n", g_gpx_path, g_speed, g_play_track.count);
+    g_play_ready = false;
+    g_demo_playing = false;
+    g_route_armed = g_autoplay;
+    if (g_autoplay) {
+        bike_gpx_track_init(&g_play_track, g_play_pts, BIKE_GPX_MAX_POINTS);
+        g_play_ready = bike_gpx_load_file(g_gpx_path, &g_play_track, g_file_buf, sizeof(g_file_buf));
+        if (g_play_ready) {
+            bike_gps_gpx_init(&g_play, &g_play_track, g_speed);
+            bike_gps_gpx_start(&g_play, 0);
+            g_demo_playing = true;
+            printf("GPX playback %s at %.1fx (%zu points)\n", g_gpx_path, g_speed, g_play_track.count);
+        } else {
+            fprintf(stderr, "Could not load GPX %s\n", g_gpx_path);
+        }
     } else {
-        fprintf(stderr, "Could not load GPX %s\n", g_gpx_path);
+        printf("Simulator idle. Press Demo: Aarhus-tur to start the route.\n");
     }
     tcp_start();
 }

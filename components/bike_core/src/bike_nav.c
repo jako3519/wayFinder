@@ -1,5 +1,7 @@
 #include "bike_nav.h"
 
+#include "bike_i18n.h"
+
 #include "bike_geo.h"
 
 #include <math.h>
@@ -37,6 +39,9 @@ static bike_turn_t classify_turn(double delta)
     }
     if (a > 150.0) {
         return BIKE_TURN_UTURN;
+    }
+    if (a >= 110.0) {
+        return delta > 0 ? BIKE_TURN_SHARP_RIGHT : BIKE_TURN_SHARP_LEFT;
     }
     if (a < 55.0) {
         return delta > 0 ? BIKE_TURN_SLIGHT_RIGHT : BIKE_TURN_SLIGHT_LEFT;
@@ -118,18 +123,24 @@ const char *bike_turn_label(bike_turn_t turn)
 {
     switch (turn) {
     case BIKE_TURN_LEFT:
-        return "Venstre";
+        return bike_tr(STR_TURN_LEFT);
     case BIKE_TURN_RIGHT:
-        return "Højre";
+        return bike_tr(STR_TURN_RIGHT);
     case BIKE_TURN_SLIGHT_LEFT:
-        return "Hold venstre";
+        return bike_tr(STR_TURN_SLIGHT_LEFT);
     case BIKE_TURN_SLIGHT_RIGHT:
-        return "Hold højre";
+        return bike_tr(STR_TURN_SLIGHT_RIGHT);
+    case BIKE_TURN_SHARP_LEFT:
+        return bike_tr(STR_TURN_SHARP_LEFT);
+    case BIKE_TURN_SHARP_RIGHT:
+        return bike_tr(STR_TURN_SHARP_RIGHT);
     case BIKE_TURN_UTURN:
-        return "Vend om";
+        return bike_tr(STR_TURN_UTURN);
+    case BIKE_TURN_ROUNDABOUT:
+        return bike_tr(STR_TURN_ROUNDABOUT);
     case BIKE_TURN_ARRIVE:
-        return "Mål";
+        return bike_tr(STR_TURN_ARRIVE);
     default:
-        return "Ligeud";
+        return bike_tr(STR_TURN_STRAIGHT);
     }
 }

@@ -21,6 +21,17 @@ class ProtocolTest {
     }
 
     @Test
+    fun fieldsFrameRoundTrip() {
+        val payload = byteArrayOf(4, 0, 4, 5, 1, 2, 3)
+        val raw = BikeProtocol.encode(BikeProtocol.FIELDS, 9, payload)
+        val frame = BikeProtocol.decode(raw)
+        assertNotNull(frame)
+        assertEquals(BikeProtocol.FIELDS, frame!!.type)
+        assertEquals(4, frame.payload[0].toInt())
+        assertEquals(5, frame.payload[3].toInt())
+    }
+
+    @Test
     fun badCrcRejected() {
         val raw = BikeProtocol.encode(BikeProtocol.CTRL, 1, byteArrayOf(1))
         raw[raw.lastIndex] = (raw.last().toInt() xor 0xff).toByte()

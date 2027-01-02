@@ -17,7 +17,10 @@
 #include "esp_lcd_panel_ops.h"
 #include "esp_lcd_panel_vendor.h"
 #include "esp_log.h"
+#include "esp_pm.h"
 #include "esp_timer.h"
+#include "esp_wifi.h"
+#include "nvs.h"
 #include "esp_vfs_fat.h"
 #include "freertos/FreeRTOS.h"
 #include "freertos/task.h"
@@ -115,6 +118,22 @@ bool bike_board_battery_charging(void)
     return false;
 }
 
+int bike_board_battery_mv(void)
+{
+    int raw = 0;
+    if (adc == NULL || adc_oneshot_read(adc, ADC_CHANNEL_7, &raw) != ESP_OK) {
+        return 0;
+    }
+    float v = (raw / 4095.0f) * 3.3f * 3.0f;
+    return (int)(v * 1000.0f + 0.5f);
+}
+
+bool bike_board_battery_module_attached(void)
+{
+    /* The extra 3000 mAh module has no detect pin on this board yet. */
+    return false;
+}
+
 bool bike_board_button_prev(void)
 {
     return gpio_get_level(PIN_BOOT) == 0;
@@ -186,6 +205,17 @@ bool bike_board_roads_read(uint8_t *buf, size_t buf_len, size_t *got)
     return *got > 0;
 }
 
+bool bike_board_map_read(uint8_t *buf, size_t buf_len, size_t *got)
+{
+    FILE *f = fopen("/sdcard/aarhus.vmap", "rb");
+    if (f == NULL) {
+        return false;
+    }
+    *got = fread(buf, 1, buf_len, f);
+    fclose(f);
+    return *got > 12;
+}
+
 bool bike_board_tile_read(int z, int x, int y, uint8_t *buf, size_t buf_len, size_t *got)
 {
     char path[96];
@@ -195,8 +225,9 @@ bool bike_board_tile_read(int z, int x, int y, uint8_t *buf, size_t buf_len, siz
         return false;
     }
     *got = fread(buf, 1, buf_len, f);
+    int extra = fgetc(f);
     fclose(f);
-    return *got > 0;
+    return *got > 0 && extra == EOF;
 }
 
 bool bike_board_ride_open(const char *filename)
@@ -282,6 +313,36 @@ bool bike_board_link_has_client(void)
     return ble_nimble_is_awake();
 }
 
+bool bike_board_config_load(uint8_t *buf, size_t buf_len, size_t *got)
+{
+    nvs_handle_t h;
+    if (nvs_open("wayfinder", NVS_READONLY, &h) != ESP_OK) {
+        return false;
+    }
+    size_t n = buf_len;
+    esp_err_t err = nvs_get_blob(h, "ui", buf, &n);
+    nvs_close(h);
+    if (err != ESP_OK) {
+        return false;
+    }
+    *got = n;
+    return n > 0;
+}
+
+bool bike_board_config_save(const uint8_t *buf, size_t len)
+{
+    nvs_handle_t h;
+    if (nvs_open("wayfinder", NVS_READWRITE, &h) != ESP_OK) {
+        return false;
+    }
+    esp_err_t err = nvs_set_blob(h, "ui", buf, len);
+    if (err == ESP_OK) {
+        err = nvs_commit(h);
+    }
+    nvs_close(h);
+    return err == ESP_OK;
+}
+
 void bike_board_set_backlight(uint8_t percent)
 {
     if (percent > 100) {
@@ -290,6 +351,114 @@ void bike_board_set_backlight(uint8_t percent)
     uint32_t duty = (8191u * percent) / 100u;
     ledc_set_duty(LEDC_LOW_SPEED_MODE, LEDC_CHANNEL_0, duty);
     ledc_update_duty(LEDC_LOW_SPEED_MODE, LEDC_CHANNEL_0);
+}
+
+static bool g_power_save;
+
+static void gnss_write_sentence(const char *body)
+{
+    char line[48];
+    uint8_t cs = 0;
+    for (const char *p = body; *p; p++) {
+        cs ^= (uint8_t)*p;
+    }
+    int n = snprintf(line, sizeof(line), "$%s*%02X\r\n", body, cs);
+    if (n > 0) {
+        uart_write_bytes(GNSS_UART, line, n);
+    }
+}
+
+static bool g_cpu_save;
+static bool g_gps_save;
+static uint16_t g_gps_interval_ms = 200;
+static bool g_wifi_off;
+static bool g_wifi_syncing;
+
+static void gnss_write_ubx(uint8_t cls, uint8_t id, const uint8_t *payload, uint8_t len)
+{
+    uint8_t frame[32];
+    if (len > 24) {
+        return;
+    }
+    frame[0] = 0xB5;
+    frame[1] = 0x62;
+    frame[2] = cls;
+    frame[3] = id;
+    frame[4] = len;
+    frame[5] = 0;
+    memcpy(frame + 6, payload, len);
+    uint8_t ck_a = 0;
+    uint8_t ck_b = 0;
+    for (int i = 2; i < 6 + len; i++) {
+        ck_a = (uint8_t)(ck_a + frame[i]);
+        ck_b = (uint8_t)(ck_b + ck_a);
+    }
+    frame[6 + len] = ck_a;
+    frame[7 + len] = ck_b;
+    uart_write_bytes(GNSS_UART, frame, 8 + len);
+}
+
+void bike_board_set_cpu_save(bool enable)
+{
+    if (g_cpu_save == enable) {
+        return;
+    }
+    g_cpu_save = enable;
+    esp_pm_config_t pm = {
+        .max_freq_mhz = enable ? 80 : 240,
+        .min_freq_mhz = enable ? 40 : 160,
+        .light_sleep_enable = enable,
+    };
+    esp_err_t pm_err = esp_pm_configure(&pm);
+    if (pm_err != ESP_OK) {
+        ESP_LOGW(TAG, "esp_pm_configure failed: %s", esp_err_to_name(pm_err));
+    }
+    ble_nimble_set_power_save(enable);
+}
+
+void bike_board_set_gps_save(bool enable, uint16_t interval_ms)
+{
+    if (interval_ms < 200) {
+        interval_ms = 200;
+    }
+    if (g_gps_save == enable && g_gps_interval_ms == interval_ms) {
+        return;
+    }
+    g_gps_save = enable;
+    g_gps_interval_ms = interval_ms;
+    char body[24];
+    snprintf(body, sizeof(body), "PCAS02,%u", (unsigned)interval_ms);
+    gnss_write_sentence(body);
+    /* u-blox: measurement period, and cyclic power-save while adaptive GPS is on. */
+    uint8_t rate[6] = {(uint8_t)interval_ms, (uint8_t)(interval_ms >> 8), 1, 0, 1, 0};
+    gnss_write_ubx(0x06, 0x08, rate, 6);
+    uint8_t rxm[2] = {0, enable ? 1 : 0};
+    gnss_write_ubx(0x06, 0x11, rxm, 2);
+}
+
+void bike_board_set_wifi_policy(bool wifi_off, bool syncing)
+{
+    g_wifi_off = wifi_off;
+    g_wifi_syncing = syncing;
+    if (wifi_off && !syncing) {
+        esp_wifi_stop();
+        return;
+    }
+    if (syncing) {
+        /* Wi-Fi comes up only for a sync. BLE remains the normal ride link. */
+        esp_wifi_start();
+    }
+}
+
+void bike_board_set_power_save(bool enable)
+{
+    g_power_save = enable;
+    bike_board_set_cpu_save(enable);
+}
+
+bool bike_board_power_save(void)
+{
+    return g_power_save;
 }
 
 void bike_board_sensors_poll(bike_sensor_sample_t *out)

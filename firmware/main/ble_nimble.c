@@ -556,3 +556,21 @@ void ble_nimble_sensors_poll(bike_sensor_sample_t *out)
     sensors.scanning = scanning;
     *out = sensors;
 }
+
+void ble_nimble_set_power_save(bool enable)
+{
+    struct ble_gap_upd_params params = {
+        .itvl_min = enable ? 80 : 24,
+        .itvl_max = enable ? 160 : 40,
+        .latency = enable ? 4 : 0,
+        .supervision_timeout = 400,
+    };
+    if (conn_handle != BLE_HS_CONN_HANDLE_NONE) {
+        ble_gap_update_params(conn_handle, &params);
+    }
+    for (int i = 0; i < MAX_SENSOR_LINKS; i++) {
+        if (links[i].used) {
+            ble_gap_update_params(links[i].conn, &params);
+        }
+    }
+}

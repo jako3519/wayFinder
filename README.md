@@ -10,21 +10,23 @@ Skærmbilleder fra simulatoren:
 
 ## Hvad der virker
 
-- Simulator 240×320 med mus som touch, piletaster eller A/D til skærmskift, og GPX-afspilning.
-- Offlinekort fra `tiles/{z}/{x}/{y}.png`. Aarhus-fliser ligger i repoet.
+- Simulator 240×320 med mus som touch, piletaster eller A/D til skærmskift, og GPX-afspilning. UI’et er altid 240×320 logiske pixels, samme som boardet. `--real-size` skalerer vinduet, så skærmen måler cirka 43,2 × 57,6 mm på den aktuelle skærm. `--scale N` overstyrer størrelsen. Uden de flag åbner vinduet i 2×, eller mindre hvis skærmen ikke er høj nok. På Windows kan simulatoren hentes som zip og startes med `start-simulator.bat`, som bruger `--real-size`.
+- Offlinekort fra `data/aarhus.vmap`, en kompakt vektorfil med veje, vand og parker. Enheden tegner kortet selv, så linjerne forbliver skarpe når kortet drejer med kørselsretningen. Gadenavne tegnes opret. Indstillinger skifter mellem kurs-op og nord-op. Rasterfliser bruges kun hvis vektorfilen mangler. Filen er 326 KB for Aarhus. Simulatoren tegner et kortbillede på cirka 1,7 ms. På ESP32-S3 med 8 MB PSRAM er skønnet 20–30 billeder i sekundet, fordi stregerne tegnes med flydende tal og kortfilen ligger i PSRAM.
 - Turn-by-turn: næste sving, afstand til sving, gadenavn når `roads.txt` ligger klar, resterende distance, ETA og “uden for rute” ved mere end 45 m.
 - Optagelse til GPX med start, pause, stop og lap. Filen kan uploades til Garmin Connect eller Strava.
 - Simulatoren viser falske puls-, kadence- og effektsensorer.
 - Android-appen forbinder til simulatoren over TCP med samme rammer som BLE, importerer GPX, planlægger en rute og viser live turdata.
+- Sprog kan vælges på computeren under **Menu → Sprog** (Dansk / English) og i appen under **Indstil → Sprog** (System / Dansk / English). Valget gemmes og skifter med det samme. Appen sender sproget til computeren over BLE eller TCP, så telefon og computer matcher. Simulatoren kan også startes med `--lang da` eller `--lang en`. Første start er dansk.
 - Firmware til ESP32-S3 bygger med ESP-IDF 5.5. Display, touch, GNSS, SD og BLE på det rigtige board er ikke afprøvet her.
 
 ## Det du skal bruge på Windows
 
-- Git Bash
+- Til at køre simulatoren: kun Windows. Hent zip-filen og dobbeltklik.
+- Git Bash, hvis du selv vil bygge
 - Android Studio med `JAVA_HOME` sat til den medfølgende JBR 21, fx  
   `C:\Program Files\Android\Android Studio\jbr`
 - Samsung Galaxy S24 på samme Wi-Fi som PC’en
-- Til simulatoren: [WSL Ubuntu](https://learn.microsoft.com/windows/wsl/install) **eller** MSYS2
+- Til at bygge simulatoren selv: [WSL Ubuntu](https://learn.microsoft.com/windows/wsl/install) **eller** MSYS2
 
 PC’en i denne opgave har ikke en Bluetooth-peripheral, som telefonen kan finde. Simulatoren lytter derfor på TCP-port 8765 og bruger de samme beskeder som BLE. Den rigtige cykelcomputer bruger BLE.
 
@@ -36,6 +38,14 @@ cd wayFinder
 ```
 
 ## 2. Start simulatoren
+
+### Windows: download og kør
+
+1. Hent [wayfinder-simulator-windows.zip](https://github.com/jako3519/wayFinder/releases/download/simulator-windows/wayfinder-simulator-windows.zip).
+2. Pak zip-filen ud.
+3. Dobbeltklik på `start-simulator.bat`.
+
+Mappen indeholder `bike_sim.exe`, `SDL2.dll`, `SDL3.dll`, `tiles`, `data/aarhus.gpx`, `data/roads.txt` og `data/aarhus.vmap`. Hvis `bike_sim.exe` stadig har brug for den, ligger `libwinpthread-1.dll` ved siden af. `start-simulator.bat` åbner skærmen i fysisk størrelse, cirka 43 × 58 mm, og afspiller Aarhus-ruten. Den lille `DEMO`/`STOP`-knap i statuslinjen kan stoppe eller genstarte turen. Samme zip ligger som artifact `wayfinder-simulator-windows` på pull requests, indtil den faste release findes på `main`.
 
 ### WSL
 
@@ -56,7 +66,7 @@ cmake --build build
 ./build/bike_sim.exe --gpx data/aarhus.gpx --speed 8 --tiles tiles --rides rides
 ```
 
-Et vindue på 240×320 åbner. GPX-filen afspilles, så positionen kører rundt i Aarhus. Stryg eller brug venstre/højre for at skifte mellem Tur, Navigation, Sensorer og Indstillinger. Stryg op på turskærmen for REC, PAUSE og LAP. I simulatoren virker også tasterne R, P og L.
+Et vindue åbner med den 240×320 store skærm. GPX-filen afspilles, så positionen kører rundt i Aarhus, og distance og tid tæller med. Stryg eller brug venstre/højre for at skifte mellem Tur, Navigation, Sensorer og Indstillinger. Stryg op på turskærmen for REC, PAUSE og LAP. Hold et datafelt nede for at skifte det, eller brug **Datafelter** under Indstillinger. I simulatoren virker også tasterne R, P og L. Kortdata © OpenStreetMap, ODbL står på indstillingsskærmen.
 
 Find PC’ens IP i Git Bash eller PowerShell:
 
@@ -91,6 +101,7 @@ På telefonen: Indstillinger → Om telefonen → tryk på build-nummer, og slå
 4. Skriv PC’ens IP og port `8765`.
 5. Tryk **Forbind**. Status skal sige at TCP er forbundet.
 6. Fanen **Tur** skal vise fart, distance og position, mens GPX-afspilningen kører.
+7. Fanen **Indstil** kan sende datafelt-layout (2/4/6 felter) til computeren, når forbindelsen er åben.
 
 Hvis forbindelsen fejler: telefon og PC skal være på samme net, IP’en skal være Wi-Fi-adressen, og firewallen skal tillade port 8765.
 
@@ -116,7 +127,7 @@ Du kan også importere en GPX-fil på fanen **Rute** og sende den på samme måd
 
 ## Kort til andre områder
 
-Skriptet henter **ikke** fliser fra `tile.openstreetmap.org`. OSM’s tile policy forbyder bulk-download og offline-prefetch derfra. I stedet hentes OSM-data og tegnes lokalt.
+Skriptet henter **ikke** fliser fra `tile.openstreetmap.org`. OSM’s tile policy forbyder bulk-download og offline-prefetch derfra. I stedet hentes OSM-data og tegnes lokalt i en mørk, anti-aliaset stil med vand, parker og veje. Gadenavne lægges på opret, når kortet vises.
 
 ```bash
 python3 -m pip install pillow
@@ -148,7 +159,7 @@ docker run --rm -v "$PWD:/project" -w /project/firmware --device /dev/ttyUSB0 es
 
 På Windows bruges den port, enheden får i Enhedshåndtering. ESP-IDF skal være installeret, eller byg i WSL/Docker.
 
-Læg `tiles`, `roads.txt` og gerne `aarhus.gpx` på microSD. `roads.txt` giver gadenavnet på svingbanneret. BLE vækkes med PWR-tasten. I Android-appen slås TCP fra, før du forbinder til `Wayfinder`.
+Læg `aarhus.vmap`, `roads.txt` og gerne `aarhus.gpx` på microSD. `tiles` er kun reserve, hvis vektorfilen mangler. `roads.txt` giver gadenavnet på svingbanneret. BLE vækkes med PWR-tasten. I Android-appen slås TCP fra, før du forbinder til `Wayfinder`.
 
 Protokollen står i [docs/ble-protocol.md](docs/ble-protocol.md).
 
@@ -174,3 +185,9 @@ cd android && ./gradlew :app:testDebugUnitTest
 | Windows BLE-peripheral til simulatoren | Ikke lavet. Brug TCP |
 
 Berøring på CST328 returnerer i den nuværende firmware altid et tryk, indtil den rigtige status-byte er tjekket på boardet. GNSS-uret bruges til GPX-tid, når modulet sender dato.
+
+## English
+
+Wayfinder is a DIY GPS bike computer for the Waveshare ESP32-S3-Touch-LCD-2.8 and an Android app. The firmware and the PC simulator share the same UI code.
+
+Language can be switched on the computer under **Menu → Language** (Dansk / English) and in the app under **Settings → Language** (System / Dansk / English). The choice is saved and applies immediately. The app sends the language to the computer over BLE or TCP so the phone and computer match. Start the simulator with `--lang da` or `--lang en` to override the saved setting. The first run defaults to Danish. Units stay metric (`km/t` in Danish, `km/h` in English).

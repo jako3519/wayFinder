@@ -11,6 +11,7 @@ data class AppSettings(
     val tcpHost: String = "192.168.1.10",
     val tcpPort: Int = 8765,
     val useTcp: Boolean = true,
+    val language: String = "system",
 )
 
 class SettingsStore(context: Context) {
@@ -25,6 +26,7 @@ class SettingsStore(context: Context) {
         tcpHost = prefs.getString("tcpHost", "192.168.1.10") ?: "192.168.1.10",
         tcpPort = prefs.getInt("tcpPort", 8765),
         useTcp = prefs.getBoolean("useTcp", true),
+        language = prefs.getString("language", "system") ?: "system",
     )
 
     fun save(s: AppSettings) {
@@ -37,6 +39,7 @@ class SettingsStore(context: Context) {
             .putString("tcpHost", s.tcpHost)
             .putInt("tcpPort", s.tcpPort)
             .putBoolean("useTcp", s.useTcp)
+            .putString("language", s.language)
             .apply()
     }
 }
